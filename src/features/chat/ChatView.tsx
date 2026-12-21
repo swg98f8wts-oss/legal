@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Plus } from "iconoir-react";
 import { Button } from "@/components/ui/Button";
 import { useAppStore } from "@/store/useAppStore";
@@ -9,7 +10,15 @@ import { useChatSession } from "./useChatSession";
 export function ChatView() {
   const openDocument = useAppStore((s) => s.openDocument);
   const openLawPeek = useAppStore((s) => s.openLawPeek);
+  const pendingChatPrompt = useAppStore((s) => s.pendingChatPrompt);
+  const consumePendingChatPrompt = useAppStore((s) => s.consumePendingChatPrompt);
   const session = useChatSession();
+
+  useEffect(() => {
+    if (!pendingChatPrompt) return;
+    const text = consumePendingChatPrompt();
+    if (text) session.setPrompt(text);
+  }, [pendingChatPrompt, consumePendingChatPrompt, session.setPrompt]);
 
   const composer = (
     <ChatComposer

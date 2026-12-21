@@ -18,6 +18,8 @@ export interface AppState {
   activeThreadId: string | null;
   activeClientId: string | null;
   lawPeek: LawPeekRef | null;
+  practiceArticleFilter: string | null;
+  pendingChatPrompt: string | null;
   editorInsertText: ((text: string) => void) | null;
   commandPaletteOpen: boolean;
   recentThreads: ChatThreadRecord[];
@@ -28,21 +30,27 @@ export interface AppState {
   setSidebarCollapsed: (collapsed: boolean) => void;
   openDocument: (docId: string) => void;
   openThread: (threadId: string | null) => void;
-  openClient: (clientId: string) => void;
+  openClient: (clientId: string | null) => void;
   openLawPeek: (ref: LawPeekRef) => void;
   closeLawPeek: () => void;
+  openPracticeForArticle: (articleQuery: string) => void;
+  setPracticeArticleFilter: (articleQuery: string | null) => void;
+  openChatWithPrompt: (prompt: string) => void;
+  consumePendingChatPrompt: () => string | null;
   setEditorInsertText: (fn: ((text: string) => void) | null) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   refreshRecents: () => Promise<void>;
 }
 
-export const useAppStore = create<AppState>((set) => ({
+export const useAppStore = create<AppState>((set, get) => ({
   activeRoute: "chat",
   sidebarCollapsed: false,
   activeDocId: null,
   activeThreadId: null,
   activeClientId: null,
   lawPeek: null,
+  practiceArticleFilter: null,
+  pendingChatPrompt: null,
   editorInsertText: null,
   commandPaletteOpen: false,
   recentThreads: [],
@@ -67,6 +75,21 @@ export const useAppStore = create<AppState>((set) => ({
   openLawPeek: (ref) => set({ lawPeek: ref }),
 
   closeLawPeek: () => set({ lawPeek: null }),
+
+  openPracticeForArticle: (articleQuery) =>
+    set({ practiceArticleFilter: articleQuery, activeRoute: "practice" }),
+
+  setPracticeArticleFilter: (articleQuery) =>
+    set({ practiceArticleFilter: articleQuery }),
+
+  openChatWithPrompt: (prompt) =>
+    set({ activeThreadId: null, pendingChatPrompt: prompt, activeRoute: "chat" }),
+
+  consumePendingChatPrompt: () => {
+    const val = get().pendingChatPrompt;
+    if (val !== null) set({ pendingChatPrompt: null });
+    return val;
+  },
 
   setEditorInsertText: (fn) => set({ editorInsertText: fn }),
 

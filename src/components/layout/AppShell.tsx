@@ -3,56 +3,15 @@ import { CommandPalette } from "@/components/command/CommandPalette";
 import { LawPeekPanel } from "@/components/law-peek/LawPeekPanel";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { ChatView } from "@/features/chat/ChatView";
+import { ClientsView } from "@/features/crm/ClientsView";
 import { DocumentsHub } from "@/features/documents/DocumentsHub";
 import { DocumentEditor } from "@/features/editor/DocumentEditor";
+import { LawsView } from "@/features/laws/LawsView";
+import { PracticeView } from "@/features/practice/PracticeView";
+import { SettingsView } from "@/features/settings/SettingsView";
 import { ipc } from "@/lib/ipc";
-import { useAppStore, type AppRoute } from "@/store/useAppStore";
+import { useAppStore } from "@/store/useAppStore";
 import { subscribeSystemTheme, useThemeStore } from "@/store/useThemeStore";
-
-const ROUTE_TITLES: Record<AppRoute, { heading: string; subtitle: string }> = {
-  chat: {
-    heading: "Legal",
-    subtitle: "Спросите норму права, составьте иск или проверьте договор.",
-  },
-  documents: {
-    heading: "Документы",
-    subtitle: "Реестр документов и шаблонов.",
-  },
-  editor: {
-    heading: "Редактор документа",
-    subtitle: "Рабочий лист A4.",
-  },
-  laws: {
-    heading: "Законы",
-    subtitle: "Справочник кодексов РФ и официальных публикаций.",
-  },
-  practice: {
-    heading: "Судебная практика",
-    subtitle: "Позиции судов и поиск по делам.",
-  },
-  clients: {
-    heading: "Доверители",
-    subtitle: "Реквизиты, дела и прикреплённые файлы.",
-  },
-  settings: {
-    heading: "Настройки",
-    subtitle: "Тема оформления, профиль юриста и подключение ИИ.",
-  },
-};
-
-function RoutePlaceholder({ route }: { route: AppRoute }) {
-  const { heading, subtitle } = ROUTE_TITLES[route];
-  return (
-    <section className="mx-auto flex h-full w-full max-w-[720px] flex-col items-center justify-center gap-3 px-8 text-center">
-      <h1 className="text-[32px] leading-[1.15] font-normal text-[var(--text-primary)]">
-        {heading}
-      </h1>
-      <p className="text-[15px] leading-[1.45] font-normal text-[var(--text-muted)]">
-        {subtitle}
-      </p>
-    </section>
-  );
-}
 
 export function AppShell() {
   const activeRoute = useAppStore((s) => s.activeRoute);
@@ -88,19 +47,30 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  function renderMainView() {
+    switch (activeRoute) {
+      case "chat":
+        return <ChatView />;
+      case "documents":
+        return <DocumentsHub />;
+      case "editor":
+        return <DocumentEditor />;
+      case "laws":
+        return <LawsView />;
+      case "practice":
+        return <PracticeView />;
+      case "clients":
+        return <ClientsView />;
+      case "settings":
+        return <SettingsView />;
+    }
+  }
+
   return (
     <div className="flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <Sidebar />
       <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--bg-canvas)]">
-        {activeRoute === "chat" ? (
-          <ChatView />
-        ) : activeRoute === "documents" ? (
-          <DocumentsHub />
-        ) : activeRoute === "editor" ? (
-          <DocumentEditor />
-        ) : (
-          <RoutePlaceholder route={activeRoute} />
-        )}
+        {renderMainView()}
       </main>
       <LawPeekPanel />
       <CommandPalette />
