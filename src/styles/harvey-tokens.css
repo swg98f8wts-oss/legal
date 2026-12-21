@@ -1,0 +1,108 @@
+/* Harvey.ai Warm Editorial Monochrome Design Tokens — Legal v1 */
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #FAFAF9;
+  --bg-surface: #F2F1F0;
+  --bg-elevated: #FFFFFF;
+  --bg-hover: #EAE8E5;
+
+  --text-primary: #0F0E0D;
+  --text-secondary: #33312C;
+  --text-muted: #8F8B85;
+
+  --border-hairline: #CCCAC6;
+
+  --btn-primary-bg: #0F0E0D;
+  --btn-primary-fg: #FAFAF9;
+
+  --highlight-clause: #EAE6DC;
+  --highlight-clause-border: #0F0E0D;
+  --status-danger: #9E3B33;
+
+  --shadow-popover: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+  --ease-harvey: cubic-bezier(0.7, 0, 0.3, 1);
+  --duration-fast: 180ms;
+  --duration-normal: 240ms;
+
+  --font-display: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+  --font-sans: "Golos Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-doc: "Times New Roman", "PT Serif", Georgia, serif;
+
+  --radius-none: 0px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-pill: 9999px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0F0E0D;
+  --bg-surface: #191816;
+  --bg-elevated: #22201D;
+  --bg-hover: #292723;
+
+  --text-primary: #FAFAF9;
+  --text-secondary: #CCCAC6;
+  --text-muted: #8F8B85;
+
+  --border-hairline: #33312C;
+
+  --btn-primary-bg: #FAFAF9;
+  --btn-primary-fg: #0F0E0D;
+
+  --highlight-clause: #2C2924;
+  --highlight-clause-border: #FAFAF9;
+  --status-danger: #D9776C;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --bg-canvas: #0F0E0D;
+    --bg-surface: #191816;
+    --bg-elevated: #22201D;
+    --bg-hover: #292723;
+
+    --text-primary: #FAFAF9;
+    --text-secondary: #CCCAC6;
+    --text-muted: #8F8B85;
+
+    --border-hairline: #33312C;
+
+    --btn-primary-bg: #FAFAF9;
+    --btn-primary-fg: #0F0E0D;
+
+    --highlight-clause: #2C2924;
+    --highlight-clause-border: #FAFAF9;
+    --status-danger: #D9776C;
+  }
+}
+
+/* Logo contrast: source PNG is white quill on transparent canvas */
+.brand-logo-img {
+  filter: invert(1);
+}
+
+:root[data-theme="dark"] .brand-logo-img {
+  filter: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .brand-logo-img {
+    filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-normal: 0ms;
+  }
+}
+
+:root[data-reduced-motion="true"] {
+  --duration-fast: 0ms;
+  --duration-normal: 0ms;
+}
