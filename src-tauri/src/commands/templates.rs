@@ -26,12 +26,29 @@ pub struct UpsertTemplateInput {
     pub content_json: String, #[serde(default)] pub variables: Vec<String>,
 }
 
-fn replace_placeholders(mut raw: String, vars: &HashMap<String, String>) -> String {
-    for (k, v) in vars {
-        let escaped = serde_json::to_string(v).unwrap_or_default();
-        raw = raw.replace(&format!("{{{{{k}}}}}"), escaped.trim_matches('"'));
+/// Walks a TipTap `serde_json::Value` tree and safely substitutes `{{key}}` inside `Value::String` nodes.
+pub fn substitute_template_value(node: &mut Value, vars: &HashMap<String, String>) {
+    match node {
+        Value::String(s) => {
+            for (k, v) in vars {
+                let needle = format!("{{{{{k}}}}}");
+                if s.contains(&needle) {
+                    *s = s.replace(&needle, v);
+                }
+            }
+        }
+        Value::Array(arr) => {
+            for item in arr {
+                substitute_template_value(item, vars);
+            }
+        }
+        Value::Object(map) => {
+            for val in map.values_mut() {
+                substitute_template_value(val, vars);
+            }
+        }
+        _ => {}
     }
-    raw
 }
 
 #[tauri::command]
@@ -90,11 +107,8 @@ pub fn delete_template(state: State<'_, AppState>, id: String) -> Result<(), App
 
 #[tauri::command]
 pub fn create_from_template(
-    state: State<'_, AppState>,
-    template_id: String,
-    title: Option<String>,
-    client_id: Option<String>,
-    variables: Option<HashMap<String, String>>,
+    state: State<'_, AppState>, template_id: String, title: Option<String>,
+    client_id: Option<String>, variables: Option<HashMap<String, String>>,
 ) -> Result<DocumentRecord, AppError> {
     let (tpl_name, category, tpl_json): (String, String, String) = state.db.with_conn(|conn| {
         conn.query_row("SELECT name, category, content_json FROM templates WHERE id = ?1", [&template_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
@@ -115,8 +129,10 @@ pub fn create_from_template(
     }
     if let Some(extra) = variables { vars.extend(extra); }
 
-    let filled_json = replace_placeholders(tpl_json, &vars);
-    let plain_text = extract_plain_text_from_tiptap(&serde_json::from_str::<Value>(&filled_json)?);
+    let mut parsed: Value = serde_json::from_str(&tpl_json)?;
+    substitute_template_value(&mut parsed, &vars);
+    let filled_json = serde_json::to_string(&parsed)?;
+    let plain_text = extract_plain_text_from_tiptap(&parsed);
     let (doc_id, now) = (Uuid::new_v4().to_string(), Utc::now().to_rfc3339());
     let doc_title = title.filter(|s| !s.trim().is_empty()).unwrap_or(tpl_name);
     state.db.with_conn(|conn| {

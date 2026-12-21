@@ -7,27 +7,43 @@ use crate::core::docx_parse::extract_plain_text_from_tiptap;
 use crate::core::{calculate_state_duty, AppError, ClaimKind, CourtType, PartyKind, StateDutyRequest};
 use crate::db::Database;
 
-/// Converts flexible `content_blocks` (TipTap doc, array of `{type,text,level}`, or strings) to TipTap JSON.
+fn make_text_block(kind: &str, level: Option<u64>, text: &str) -> Value {
+    let mut obj = serde_json::Map::new();
+    obj.insert("type".into(), json!(kind));
+    if let Some(lvl) = level {
+        obj.insert("attrs".into(), json!({ "level": lvl }));
+    }
+    if !text.is_empty() {
+        obj.insert("content".into(), json!([{ "type": "text", "text": text }]));
+    }
+    Value::Object(obj)
+}
+
+/// Converts flexible `content_blocks` (TipTap doc, array of `{type,text,level}`, or strings) to valid TipTap JSON.
+/// Never emits illegal empty ProseMirror text nodes (`{"type":"text","text":""}`) or empty root docs.
 pub fn blocks_to_tiptap(blocks: &Value) -> Value {
     if blocks.get("type").and_then(Value::as_str) == Some("doc") {
-        return blocks.clone();
+        let non_empty = blocks.get("content").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+        return if non_empty { blocks.clone() } else { json!({ "type": "doc", "content": [{ "type": "paragraph" }] }) };
     }
-    let nodes: Vec<Value> = blocks.as_array().map(|arr| {
+    let mut nodes: Vec<Value> = blocks.as_array().map(|arr| {
         arr.iter().map(|b| match b {
-            Value::String(s) => json!({ "type": "paragraph", "content": [{ "type": "text", "text": s }] }),
+            Value::String(s) => make_text_block("paragraph", None, s),
             Value::Object(obj) if obj.contains_key("content") => b.clone(),
             Value::Object(obj) => {
                 let text = obj.get("text").and_then(Value::as_str).unwrap_or("");
                 if obj.get("type").and_then(Value::as_str) == Some("heading") {
-                    let lvl = obj.get("level").and_then(Value::as_u64).unwrap_or(1);
-                    json!({ "type": "heading", "attrs": { "level": lvl }, "content": [{ "type": "text", "text": text }] })
+                    make_text_block("heading", Some(obj.get("level").and_then(Value::as_u64).unwrap_or(1)), text)
                 } else {
-                    json!({ "type": "paragraph", "content": [{ "type": "text", "text": text }] })
+                    make_text_block("paragraph", None, text)
                 }
             }
             _ => json!({ "type": "paragraph" }),
         }).collect()
-    }).unwrap_or_else(|| vec![json!({ "type": "paragraph" })]);
+    }).unwrap_or_default();
+    if nodes.is_empty() {
+        nodes.push(json!({ "type": "paragraph" }));
+    }
     json!({ "type": "doc", "content": nodes })
 }
 
@@ -81,25 +97,18 @@ pub fn tool_create_document(db: &Database, args: &Value) -> Result<Value, AppErr
 pub fn tool_update_document(db: &Database, args: &Value) -> Result<Value, AppError> {
     let doc_id = args.get("doc_id").and_then(Value::as_str).unwrap_or("").trim();
     if doc_id.is_empty() { return Err(AppError::Validation("Требуется параметр doc_id".into())); }
-    let tiptap = blocks_to_tiptap(args.get("content_blocks").unwrap_or(&json!([])));
+    let raw_blocks = args.get("content_blocks").filter(|v| !v.is_null())
+        .ok_or_else(|| AppError::Validation("Требуется параметр content_blocks".into()))?;
+    let tiptap = blocks_to_tiptap(raw_blocks);
     let (new_json, new_plain) = (serde_json::to_string(&tiptap)?, extract_plain_text_from_tiptap(&tiptap));
     let (version_id, now) = (Uuid::new_v4().to_string(), Utc::now().to_rfc3339());
 
     db.with_conn_mut(|conn| {
         let tx = conn.transaction()?;
-        let prev_json: String = tx
-            .query_row("SELECT content_json FROM documents WHERE id = ?1", [doc_id], |r| r.get(0))
-            .optional()?
-            .ok_or_else(|| AppError::NotFound(format!("Документ '{doc_id}' не найден")))?;
-        tx.execute(
-            "INSERT INTO document_versions (id, document_id, content_json, source, created_at)
-             VALUES (?1, ?2, ?3, 'ai_before_edit', ?4)",
-            params![version_id, doc_id, prev_json, now],
-        )?;
-        tx.execute(
-            "UPDATE documents SET content_json = ?1, plain_text = ?2, updated_at = ?3 WHERE id = ?4",
-            params![new_json, new_plain, now, doc_id],
-        )?;
+        let prev_json: String = tx.query_row("SELECT content_json FROM documents WHERE id = ?1", [doc_id], |r| r.get(0))
+            .optional()?.ok_or_else(|| AppError::NotFound(format!("Документ '{doc_id}' не найден")))?;
+        tx.execute("INSERT INTO document_versions (id, document_id, content_json, source, created_at) VALUES (?1, ?2, ?3, 'ai_before_edit', ?4)", params![version_id, doc_id, prev_json, now])?;
+        tx.execute("UPDATE documents SET content_json = ?1, plain_text = ?2, updated_at = ?3 WHERE id = ?4", params![new_json, new_plain, now, doc_id])?;
         tx.commit()?;
         Ok(())
     })?;
@@ -125,10 +134,8 @@ pub fn restore_document_version(db: &Database, doc_id: &str, version_id: &str) -
     let now = Utc::now().to_rfc3339();
     db.with_conn_mut(|conn| {
         let tx = conn.transaction()?;
-        let saved_json: String = tx
-            .query_row("SELECT content_json FROM document_versions WHERE id = ?1 AND document_id = ?2", [version_id, doc_id], |r| r.get(0))
-            .optional()?
-            .ok_or_else(|| AppError::NotFound(format!("Версия '{version_id}' для документа '{doc_id}' не найдена")))?;
+        let saved_json: String = tx.query_row("SELECT content_json FROM document_versions WHERE id = ?1 AND document_id = ?2", [version_id, doc_id], |r| r.get(0))
+            .optional()?.ok_or_else(|| AppError::NotFound(format!("Версия '{version_id}' для документа '{doc_id}' не найдена")))?;
         let plain_text = extract_plain_text_from_tiptap(&serde_json::from_str::<Value>(&saved_json)?);
         tx.execute("UPDATE documents SET content_json = ?1, plain_text = ?2, updated_at = ?3 WHERE id = ?4", params![saved_json, plain_text, now, doc_id])?;
         tx.commit()?;

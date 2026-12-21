@@ -6,6 +6,8 @@ pub mod write_tools;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_extra;
 
 pub use executor::execute_tool;
 pub use schemas::tool_schemas;

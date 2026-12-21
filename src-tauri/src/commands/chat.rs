@@ -54,11 +54,7 @@ pub async fn send_chat_message(
         return Err(AppError::Validation("Сообщение не может быть пустым".into()));
     }
     let settings = load_app_settings(&state.db)?;
-    let use_openai = settings.ai.mode == "openai"
-        && !settings.ai.base_url.trim().is_empty()
-        && !settings.ai.api_key.trim().is_empty();
-
-    if use_openai {
+    if settings.ai.mode == "openai" {
         stream_openai_with_emitter(
             &state.db,
             &settings.ai,

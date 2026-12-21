@@ -44,7 +44,7 @@ pub fn tool_schemas() -> Vec<Value> {
             json!({
                 "query": { "type": "string", "description": "Ключевые слова или фабула спора" },
                 "article_ref": { "type": "string", "description": "Ссылка на статью, например 395 ГК РФ" },
-                "court_level": { "type": "string", "description": "Уровень суда: vs_rf, cassation, appeal, first_instance" },
+                "court_level": { "type": "string", "enum": ["supreme", "plenum", "cassation", "appeal", "first_instance"], "description": "Уровень суда: supreme (ВС РФ), plenum, cassation, appeal, first_instance" },
                 "limit": { "type": "integer" }
             }),
             &["query"],

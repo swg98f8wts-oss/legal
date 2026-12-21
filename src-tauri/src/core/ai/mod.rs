@@ -4,8 +4,11 @@ pub mod local_review;
 pub mod openai_sse;
 pub mod sse_parser;
 
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::db::Database;
 
 pub use history::{
     delete_chat_thread, ensure_thread, list_chat_threads, load_thread_messages, save_chat_message,
@@ -66,4 +69,42 @@ pub enum StreamEventPayload {
     Delta { thread_id: String, delta: String },
     ToolCall { thread_id: String, tool: ToolTraceItem },
     Done { turn: AssistantTurn },
+}
+
+/// Builds a concise Russian context note from `ChatContext` (active client, doc, attached files) for OpenAI prompts.
+pub fn build_context_note(db: &Database, ctx: &ChatContext) -> Option<String> {
+    let mut parts = Vec::new();
+    let _ = db.with_conn(|conn| {
+        if let Some(cid) = ctx.client_id.as_deref().filter(|s| !s.trim().is_empty()) {
+            if let Ok(Some((name, inn, ogrn, addr, matter))) = conn
+                .query_row(
+                    "SELECT name, inn, ogrn, address, matter_summary FROM clients WHERE id = ?1",
+                    [cid],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?)),
+                )
+                .optional()
+            {
+                parts.push(format!("Активный доверитель (id={cid}): {name}, ИНН {inn}, ОГРН {ogrn}, адрес: {addr}. Фабула: {matter}"));
+            }
+        }
+        if let Some(doc_id) = ctx.active_doc_id.as_deref().filter(|s| !s.trim().is_empty()) {
+            if let Ok(Some((title, doc_type))) = conn
+                .query_row("SELECT title, doc_type FROM documents WHERE id = ?1", [doc_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .optional()
+            {
+                parts.push(format!("Активный открытый документ (doc_id={doc_id}, тип={doc_type}): «{title}»."));
+            }
+        }
+        for fid in ctx.attached_file_ids.iter().take(4) {
+            if let Ok(Some((fname, text))) = conn
+                .query_row("SELECT filename, extracted_text FROM client_files WHERE id = ?1", [fid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .optional()
+            {
+                let snippet: String = text.chars().take(1500).collect();
+                parts.push(format!("Прикреплённый файл «{fname}» (id={fid}):\n{snippet}"));
+            }
+        }
+        Ok(())
+    });
+    if parts.is_empty() { None } else { Some(format!("Контекст рабочего пространства:\n{}", parts.join("\n\n"))) }
 }

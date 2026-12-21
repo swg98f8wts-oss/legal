@@ -116,7 +116,15 @@ pub fn run_local_agent(db: &Database, thread_id: Option<&str>, prompt: &str, ctx
         let res = call_and_trace(db, &mut traces, "calculate_state_duty", json!({ "court_type": court, "claim_kind": "property", "party_kind": "organization", "claim_amount": amt }), "Выполнен расчёт госпошлины по 259-ФЗ").unwrap_or(Value::Null);
         format!("**Расчёт госпошлины ({court}):**\nСумма: {:.2} ₽\nФормула: {}\nОснование: {}", res["duty_kopecks"].as_f64().unwrap_or(0.0) / 100.0, res["formula_text"].as_str().unwrap_or("—"), res["legal_basis"].as_str().unwrap_or("НК РФ"))
     } else if low.contains("практик") || low.contains("пленум") || low.contains("судебн") {
-        let res = call_and_trace(db, &mut traces, "search_practice", json!({ "query": prompt, "limit": 5 }), "Подобрана судебная практика").unwrap_or(Value::Null);
+        let article_ref = parse_citations(prompt).into_iter().next().map(|c| format!("{}:{}", c.code_id, c.article_num));
+        let stop = ["подбери", "подобрать", "найди", "найти", "покажи", "судебную", "судебная", "практику", "практика", "по", "ст", "статье", "статья", "дела", "дело", "для", "в", "рф"];
+        let clean_q: String = low
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty() && !stop.contains(w))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let query_arg = if article_ref.is_some() { "" } else { clean_q.as_str() };
+        let res = call_and_trace(db, &mut traces, "search_practice", json!({ "query": query_arg, "article_ref": article_ref, "limit": 5 }), "Подобрана судебная практика").unwrap_or(Value::Null);
         let lines: Vec<String> = res["items"].as_array().into_iter().flatten().map(|c| format!("• **{}** ({}) — {}", c["case_number"].as_str().unwrap_or(""), c["court_name"].as_str().unwrap_or(""), c["legal_position"].as_str().unwrap_or(""))).collect();
         if lines.is_empty() { "Подходящих позиций в локальной базе практики не найдено.".into() } else { format!("### Подобранная судебная практика\n\n{}", lines.join("\n\n")) }
     } else {
