@@ -21,7 +21,6 @@ export function useDocumentPersistence(
   editor: Editor | null,
   onRecentsChange: () => Promise<void>,
 ) {
-  const [docMeta, setDocMeta] = useState<DocumentRecord | null>(null);
   const [title, setTitle] = useState("Новый документ");
   const [clientId, setClientId] = useState("");
   const [clients, setClients] = useState<ClientRecord[]>([]);
@@ -29,6 +28,7 @@ export function useDocumentPersistence(
   const [citations, setCitations] = useState<CheckedCitation[]>([]);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
 
+  const docMetaRef = useRef<DocumentRecord | null>(null);
   const docIdRef = useRef<string | null>(activeDocId);
   const titleRef = useRef(title);
   const clientIdRef = useRef(clientId);
@@ -36,9 +36,17 @@ export function useDocumentPersistence(
   const dirtyRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
   const citeTimerRef = useRef<number | null>(null);
+  const onRecentsRef = useRef(onRecentsChange);
 
   titleRef.current = title;
   clientIdRef.current = clientId;
+  onRecentsRef.current = onRecentsChange;
+
+  const patchDocMeta = useCallback((patch: Partial<DocumentRecord>) => {
+    if (docMetaRef.current) {
+      docMetaRef.current = { ...docMetaRef.current, ...patch };
+    }
+  }, []);
 
   const runCitationCheck = useCallback((text: string) => {
     void ipc.checkDocumentCitations(text).then(setCitations).catch(() => {});
@@ -48,6 +56,7 @@ export function useDocumentPersistence(
     if (!editor || !dirtyRef.current) return;
     dirtyRef.current = false;
     setSaveStatus("saving");
+    const meta = docMetaRef.current;
     try {
       const saved = await ipc.saveDocument({
         id: docIdRef.current,
@@ -55,31 +64,36 @@ export function useDocumentPersistence(
         doc_type: docTypeRef.current,
         client_id: clientIdRef.current || null,
         content_json: JSON.stringify(editor.getJSON()),
-        claim_amount_kopecks: docMeta?.claim_amount_kopecks ?? null,
-        state_duty_kopecks: docMeta?.state_duty_kopecks ?? null,
-        court_type: docMeta?.court_type ?? null,
+        claim_amount_kopecks: meta?.claim_amount_kopecks ?? null,
+        state_duty_kopecks: meta?.state_duty_kopecks ?? null,
+        court_type: meta?.court_type ?? null,
       });
       docIdRef.current = saved.id;
-      setDocMeta(saved);
+      docMetaRef.current = saved;
       setSaveStatus("saved");
-      void onRecentsChange();
+      void onRecentsRef.current();
     } catch {
       dirtyRef.current = true;
       setSaveStatus("error");
     }
-  }, [editor, docMeta, onRecentsChange]);
+  }, [editor]);
+
+  const flushSaveRef = useRef(flushSave);
+  flushSaveRef.current = flushSave;
+  const runCitationCheckRef = useRef(runCitationCheck);
+  runCitationCheckRef.current = runCitationCheck;
 
   const scheduleSave = useCallback(() => {
     dirtyRef.current = true;
     setSaveStatus("dirty");
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => { void flushSave(); }, 1500);
-  }, [flushSave]);
+    saveTimerRef.current = window.setTimeout(() => { void flushSaveRef.current(); }, 1500);
+  }, []);
 
   const scheduleCitationCheck = useCallback((text: string) => {
     if (citeTimerRef.current) window.clearTimeout(citeTimerRef.current);
-    citeTimerRef.current = window.setTimeout(() => runCitationCheck(text), 400);
-  }, [runCitationCheck]);
+    citeTimerRef.current = window.setTimeout(() => runCitationCheckRef.current(text), 400);
+  }, []);
 
   useEffect(() => {
     void ipc.listClients(null).then(setClients).catch(() => {});
@@ -93,7 +107,7 @@ export function useDocumentPersistence(
     dirtyRef.current = false;
 
     if (!activeDocId) {
-      setDocMeta(null);
+      docMetaRef.current = null;
       setTitle("Новый документ");
       setClientId("");
       docTypeRef.current = "other";
@@ -105,25 +119,25 @@ export function useDocumentPersistence(
 
     void ipc.getDocument(activeDocId).then((doc) => {
       if (cancelled) return;
-      setDocMeta(doc);
+      docMetaRef.current = doc;
       setTitle(doc.title);
       setClientId(doc.client_id ?? "");
       docTypeRef.current = doc.doc_type;
       editor.commands.setContent(parseContentJson(doc.content_json), false);
       setSaveStatus("saved");
-      runCitationCheck(editor.getText());
+      runCitationCheckRef.current(editor.getText());
     }).catch(() => {});
 
     return () => {
       cancelled = true;
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       if (citeTimerRef.current) window.clearTimeout(citeTimerRef.current);
-      void flushSave();
+      void flushSaveRef.current();
     };
-  }, [activeDocId, editor, flushSave, runCitationCheck]);
+  }, [activeDocId, editor]);
 
   return {
-    docIdRef, docMeta, setDocMeta, title, setTitle, clientId, setClientId,
+    docIdRef, patchDocMeta, title, setTitle, clientId, setClientId,
     clients, lawyer, citations, saveStatus, flushSave, scheduleSave, scheduleCitationCheck, runCitationCheck,
   };
 }

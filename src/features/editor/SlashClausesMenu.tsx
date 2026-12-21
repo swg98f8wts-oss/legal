@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { TipTapDocJson } from "@/types/legal";
 
 export interface SlashClauseBlock {
@@ -106,6 +107,14 @@ interface SlashClausesMenuProps {
 }
 
 export function SlashClausesMenu({ onSelect, onClose }: SlashClausesMenuProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); onClose(); }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   return (
     <div
       role="menu"

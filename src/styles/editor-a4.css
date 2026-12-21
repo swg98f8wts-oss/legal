@@ -3,7 +3,7 @@
 .legal-citation {
   text-decoration: underline dotted var(--text-muted);
   text-underline-offset: 3px;
-  border-radius: 2px;
+  border-radius: 4px;
   transition:
     background-color var(--duration-fast) var(--ease-harvey),
     text-decoration-color var(--duration-fast) var(--ease-harvey);
@@ -94,17 +94,27 @@
   html,
   body,
   #root,
-  main {
+  main,
+  .print-flow {
     height: auto !important;
     overflow: visible !important;
     background: #FFFFFF !important;
   }
 
   .tiptap-a4 {
+    --text-primary: #0F0E0D;
+    --text-secondary: #33312C;
+    --bg-surface: #F2F1F0;
+    --border-hairline: #CCCAC6;
     max-width: none !important;
     margin: 0 !important;
     padding: 0 !important;
     border: none !important;
     background: #FFFFFF !important;
+    color: #0F0E0D !important;
+  }
+
+  .tiptap-a4 .ProseMirror {
+    color: #0F0E0D !important;
   }
 }

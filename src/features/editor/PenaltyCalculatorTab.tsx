@@ -29,12 +29,29 @@ export function PenaltyCalculatorTab({ onInsertTable }: PenaltyCalculatorTabProp
 
   const needsRate = mode === "daily_percent" || mode === "key_rate_fraction";
 
+  function handleModeChange(nextMode: PenaltyMode) {
+    setMode(nextMode);
+    setResult(null);
+    setError(null);
+    if (nextMode === "key_rate_fraction") setRate("300");
+    else if (nextMode === "daily_percent") setRate("0.1");
+  }
+
   async function handleCalc() {
     setError(null);
     const num = Number(principal.replace(/\s+/g, "").replace(",", "."));
     if (!Number.isFinite(num) || num <= 0) {
       setError("Укажите корректную сумму долга");
       return;
+    }
+    let parsedRate: number | null = null;
+    if (needsRate) {
+      const candidate = Number(rate.replace(/\s+/g, "").replace(",", "."));
+      if (!Number.isFinite(candidate) || candidate <= 0) {
+        setError(mode === "key_rate_fraction" ? "Укажите знаменатель доли больше 0" : "Укажите ставку больше 0");
+        return;
+      }
+      parsedRate = candidate;
     }
     setLoading(true);
     try {
@@ -43,7 +60,7 @@ export function PenaltyCalculatorTab({ onInsertTable }: PenaltyCalculatorTabProp
         principal_kopecks: Math.round(num * 100),
         date_from: dateFrom,
         date_to: dateTo,
-        rate: needsRate ? Number(rate.replace(",", ".")) : null,
+        rate: parsedRate,
       });
       setResult(res);
     } catch (e) {
@@ -60,7 +77,7 @@ export function PenaltyCalculatorTab({ onInsertTable }: PenaltyCalculatorTabProp
         <select
           aria-label="Режим расчёта неустойки"
           value={mode}
-          onChange={(e) => setMode(e.target.value as PenaltyMode)}
+          onChange={(e) => handleModeChange(e.target.value as PenaltyMode)}
           className="h-8 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[13px] text-[var(--text-primary)]"
         >
           {MODES.map((m) => (
@@ -71,29 +88,24 @@ export function PenaltyCalculatorTab({ onInsertTable }: PenaltyCalculatorTabProp
 
       <label className="flex flex-col gap-1 text-[12px] text-[var(--text-secondary)]">
         Сумма долга (₽)
-        <Input
-          aria-label="Сумма долга (₽)"
-          value={principal}
-          onChange={(e) => setPrincipal(e.target.value)}
-          className="tabular-nums"
-        />
+        <Input aria-label="Сумма долга (₽)" value={principal} onChange={(e) => { setPrincipal(e.target.value); setResult(null); }} className="tabular-nums" />
       </label>
 
       <div className="grid grid-cols-2 gap-2">
         <label className="flex flex-col gap-1 text-[12px] text-[var(--text-secondary)]">
           Дата с
-          <Input type="date" aria-label="Дата с" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+          <Input type="date" aria-label="Дата с" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setResult(null); }} />
         </label>
         <label className="flex flex-col gap-1 text-[12px] text-[var(--text-secondary)]">
           Дата по
-          <Input type="date" aria-label="Дата по" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          <Input type="date" aria-label="Дата по" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setResult(null); }} />
         </label>
       </div>
 
       {needsRate && (
         <label className="flex flex-col gap-1 text-[12px] text-[var(--text-secondary)]">
           {mode === "key_rate_fraction" ? "Знаменатель доли (например, 300 для 1/300)" : "Ставка (% в день)"}
-          <Input aria-label="Ставка" value={rate} onChange={(e) => setRate(e.target.value)} className="tabular-nums" />
+          <Input aria-label="Ставка" value={rate} onChange={(e) => { setRate(e.target.value); setResult(null); }} className="tabular-nums" />
         </label>
       )}
 
@@ -107,9 +119,7 @@ export function PenaltyCalculatorTab({ onInsertTable }: PenaltyCalculatorTabProp
         <div className="rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 text-[12px]">
           <div className="flex items-baseline justify-between">
             <span className="text-[var(--text-muted)]">Итого ({result.total_days} дн.):</span>
-            <span className="text-[15px] font-medium text-[var(--text-primary)] tabular-nums">
-              {formatRubles(result.total_kopecks)}
-            </span>
+            <span className="text-[15px] font-medium text-[var(--text-primary)] tabular-nums">{formatRubles(result.total_kopecks)}</span>
           </div>
           <div className="mt-1 text-[var(--text-muted)]">{result.legal_basis}</div>
           <div className="mt-2 max-h-28 overflow-y-auto border-t border-[var(--border-hairline)] pt-1.5">
@@ -121,9 +131,7 @@ export function PenaltyCalculatorTab({ onInsertTable }: PenaltyCalculatorTabProp
             ))}
           </div>
           <div className="mt-2.5 flex justify-end">
-            <Button size="sm" variant="secondary" onClick={() => onInsertTable(result)}>
-              Вставить таблицу расчёта
-            </Button>
+            <Button size="sm" variant="secondary" onClick={() => onInsertTable(result)}>Вставить таблицу расчёта</Button>
           </div>
         </div>
       )}

@@ -32,7 +32,6 @@ export function DocumentEditor() {
   const [calcOpen, setCalcOpen] = useState(false);
   const [ctrlHeld, setCtrlHeld] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-
   const editor = useEditor({
     extensions: [
       StarterKit, Underline, TextAlign.configure({ types: ["heading", "paragraph"] }),
@@ -40,16 +39,21 @@ export function DocumentEditor() {
       LegalCitationExtension.configure({ onOpenCitation: openLawPeek }),
     ],
     content: { type: "doc", content: [{ type: "paragraph" }] },
-    onUpdate({ editor: ed }) {
-      persist.scheduleSave();
-      persist.scheduleCitationCheck(ed.getText());
-      const { $from } = ed.state.selection;
-      if ($from.parent.type.name === "paragraph" && $from.parent.textContent === "/") setSlashOpen(true);
-    },
-    onBlur() { void persist.flushSave(); },
   });
-
   const persist = useDocumentPersistence(activeDocId, editor, refreshRecents);
+
+  useEffect(() => {
+    if (!editor) return;
+    const onUpdate = () => {
+      persist.scheduleSave();
+      persist.scheduleCitationCheck(editor.getText());
+      const { $from } = editor.state.selection;
+      setSlashOpen($from.parent.type.name === "paragraph" && $from.parent.textContent === "/");
+    };
+    const onBlur = () => { void persist.flushSave(); };
+    editor.on("update", onUpdate); editor.on("blur", onBlur);
+    return () => { editor.off("update", onUpdate); editor.off("blur", onBlur); };
+  }, [editor, persist.scheduleSave, persist.scheduleCitationCheck, persist.flushSave]);
 
   useEffect(() => {
     if (!editor) return;
@@ -60,9 +64,7 @@ export function DocumentEditor() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => setCtrlHeld(e.ctrlKey || e.metaKey);
     const onBlur = () => setCtrlHeld(false);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("keyup", onKey);
-    window.addEventListener("blur", onBlur);
+    window.addEventListener("keydown", onKey); window.addEventListener("keyup", onKey); window.addEventListener("blur", onBlur);
     return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("keyup", onKey); window.removeEventListener("blur", onBlur); };
   }, []);
 
@@ -83,7 +85,7 @@ export function DocumentEditor() {
   function handleInsertDuty(claimKopecks: number, dutyKopecks: number) {
     if (!editor) return;
     editor.commands.setContent(upsertHeaderDutyLines(editor.getJSON(), claimKopecks, dutyKopecks), true);
-    persist.setDocMeta((m) => (m ? { ...m, claim_amount_kopecks: claimKopecks, state_duty_kopecks: dutyKopecks } : m));
+    persist.patchDocMeta({ claim_amount_kopecks: claimKopecks, state_duty_kopecks: dutyKopecks });
     persist.scheduleSave();
   }
 
@@ -96,11 +98,9 @@ export function DocumentEditor() {
   function handleInsertSlashBlock(block: SlashClauseBlock) {
     if (!editor) return;
     const { $from } = editor.state.selection;
-    if ($from.parent.type.name === "paragraph" && $from.parent.textContent === "/") {
-      editor.chain().focus().deleteRange({ from: $from.start(), to: $from.end() }).insertContent(block.nodes).run();
-    } else {
-      editor.chain().focus().insertContent(block.nodes).run();
-    }
+    const chain = editor.chain().focus();
+    if ($from.parent.type.name === "paragraph" && $from.parent.textContent === "/") chain.deleteRange({ from: $from.start(), to: $from.end() });
+    chain.insertContent(block.nodes).run();
     setSlashOpen(false);
     persist.scheduleSave();
   }
@@ -113,7 +113,7 @@ export function DocumentEditor() {
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
+    <div className="print-flow flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
       <EditorTopBar
         title={persist.title} onTitleChange={(v) => { persist.setTitle(v); persist.scheduleSave(); }}
         clients={persist.clients} clientId={persist.clientId} onClientChange={handleClientChange}
@@ -137,7 +137,7 @@ export function DocumentEditor() {
           <button type="button" onClick={() => setNotice(null)} className="cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]">Скрыть</button>
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-8">
+      <div className="print-flow min-h-0 flex-1 overflow-y-auto px-6 py-8">
         <div className={`tiptap-a4 mx-auto w-full max-w-[794px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-[72px] py-[64px] ${ctrlHeld ? "ctrl-held" : ""}`} style={{ fontFamily: FONT_FAMILIES[sheetFont] }}>
           <EditorContent editor={editor} />
         </div>

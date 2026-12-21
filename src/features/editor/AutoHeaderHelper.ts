@@ -11,6 +11,13 @@ interface TipTapNode {
   content?: TipTapNode[];
 }
 
+const HEADER_LINE_RE =
+  /^(В\s|Истец:|Ответчик:|Заявитель:|Заказчик:|Исполнитель:|Третье лицо:|Дело\s*№|ИНН\s|Адрес:|Тел\.?:|Представитель:|Цена иска:|Госпошлина:)/i;
+const AUTO_CLIENT_LINE_RE =
+  /^(Истец:|Заявитель:|Заказчик:|Исполнитель:|ИНН\s|Адрес:|Тел\.?:|Представитель:)/i;
+const COURT_LINE_RE = /^В\s/i;
+const DUTY_LINE_RE = /^(Цена иска|Госпошлина):/i;
+
 export function formatRubles(kopecks: number): string {
   return `${(kopecks / 100).toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽`;
 }
@@ -37,18 +44,14 @@ function replaceVarsInNode(node: TipTapNode, vars: Record<string, string>): TipT
 }
 
 export function substituteClientTokens(
-  doc: TipTapDocJson,
-  client: ClientRecord | null,
-  lawyer: LawyerProfile | null,
-  role: PartyRole,
+  doc: TipTapDocJson, client: ClientRecord | null, lawyer: LawyerProfile | null, role: PartyRole,
 ): TipTapDocJson {
   const vars: Record<string, string> = { "party.role": role };
   if (client) {
     Object.assign(vars, {
-      "client.name": client.name, "client.inn": client.inn || "—",
-      "client.ogrn": client.ogrn || "—", "client.kpp": client.kpp || "—",
-      "client.address": client.address || "—", "client.phone": client.phone || "—",
-      "client.email": client.email || "—",
+      "client.name": client.name, "client.inn": client.inn || "—", "client.ogrn": client.ogrn || "—",
+      "client.kpp": client.kpp || "—", "client.address": client.address || "—",
+      "client.phone": client.phone || "—", "client.email": client.email || "—",
     });
   }
   if (lawyer?.full_name) vars["lawyer.name"] = lawyer.full_name;
@@ -58,24 +61,38 @@ export function substituteClientTokens(
 
 function headerBlockEndIndex(content: TipTapNode[]): number {
   let idx = 0;
-  while (idx < content.length && content[idx].type === "paragraph" && content[idx].attrs?.textAlign === "right") {
-    idx += 1;
+  while (idx < content.length) {
+    const n = content[idx];
+    if (n.type !== "paragraph") break;
+    const text = plainTextOf(n).trim();
+    if (n.attrs?.textAlign === "right" || HEADER_LINE_RE.test(text)) idx += 1;
+    else break;
   }
   return idx;
 }
 
 export function applyAutoHeader(
-  doc: TipTapDocJson,
-  client: ClientRecord | null,
-  lawyer: LawyerProfile | null,
-  role: PartyRole,
+  doc: TipTapDocJson, client: ClientRecord | null, lawyer: LawyerProfile | null, role: PartyRole,
 ): TipTapDocJson {
   const substituted = substituteClientTokens(doc, client, lawyer, role) as unknown as TipTapNode;
   const content = Array.isArray(substituted.content) ? [...substituted.content] : [];
   const headerEnd = headerBlockEndIndex(content);
   const existing = content.slice(0, headerEnd);
-  const courtLines = existing.filter((n) => /^В\s/i.test(plainTextOf(n).trim()));
-  const dutyLines = existing.filter((n) => /^(Цена иска|Госпошлина):/i.test(plainTextOf(n).trim()));
+
+  const isManagedClientLine = (line: string) =>
+    AUTO_CLIENT_LINE_RE.test(line) ||
+    (role === "Ответчик" && /^Ответчик:/i.test(line) && Boolean(client?.name && line.includes(client.name)));
+
+  const courtLines: TipTapNode[] = [];
+  const otherLines: TipTapNode[] = [];
+  const dutyLines: TipTapNode[] = [];
+  for (const node of existing) {
+    const text = plainTextOf(node).trim();
+    if (!text || isManagedClientLine(text)) continue;
+    if (COURT_LINE_RE.test(text)) courtLines.push(node);
+    else if (DUTY_LINE_RE.test(text)) dutyLines.push(node);
+    else otherLines.push(node);
+  }
 
   const partyLines: TipTapNode[] = [];
   if (client) {
@@ -86,14 +103,17 @@ export function applyAutoHeader(
   if (lawyer?.full_name) {
     partyLines.push(rightParagraph(`Представитель: ${lawyer.status ? `${lawyer.status} ` : ""}${lawyer.full_name}`));
   }
-  return { ...substituted, content: [...courtLines, ...partyLines, ...dutyLines, ...content.slice(headerEnd)] } as unknown as TipTapDocJson;
+  return {
+    ...substituted,
+    content: [...courtLines, ...partyLines, ...otherLines, ...dutyLines, ...content.slice(headerEnd)],
+  } as unknown as TipTapDocJson;
 }
 
 export function upsertHeaderDutyLines(doc: TipTapDocJson, claimKopecks: number, dutyKopecks: number): TipTapDocJson {
   const root = doc as unknown as TipTapNode;
   const content = Array.isArray(root.content) ? [...root.content] : [];
   const headerEnd = headerBlockEndIndex(content);
-  const kept = content.slice(0, headerEnd).filter((n) => !/^(Цена иска|Госпошлина):/i.test(plainTextOf(n).trim()));
+  const kept = content.slice(0, headerEnd).filter((n) => !DUTY_LINE_RE.test(plainTextOf(n).trim()));
   const dutyBlock: TipTapNode[] = [];
   if (claimKopecks > 0) dutyBlock.push(rightParagraph(`Цена иска: ${formatRubles(claimKopecks)}`));
   dutyBlock.push(rightParagraph(`Госпошлина: ${formatRubles(dutyKopecks)}`));
