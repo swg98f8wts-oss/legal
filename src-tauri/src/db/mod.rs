@@ -1,0 +1,75 @@
+pub mod schema;
+pub mod schema_fts;
+
+#[cfg(test)]
+mod tests;
+
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use rusqlite::Connection;
+
+use crate::core::AppError;
+
+/// Thread-safe handle to the local SQLite database (WAL + FTS5).
+pub struct Database {
+    conn: Mutex<Connection>,
+}
+
+impl Database {
+    /// Opens or creates a file-backed SQLite database with WAL mode, foreign keys,
+    /// 5s busy timeout, and runs idempotent schema migrations.
+    pub fn open(path: &Path) -> Result<Self, AppError> {
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        let conn = Connection::open(path)?;
+        Self::configure_and_migrate(conn, true)
+    }
+
+    /// Opens an in-memory SQLite database with foreign keys, 5s busy timeout,
+    /// and runs idempotent schema migrations.
+    pub fn open_in_memory() -> Result<Self, AppError> {
+        let conn = Connection::open_in_memory()?;
+        Self::configure_and_migrate(conn, false)
+    }
+
+    fn configure_and_migrate(conn: Connection, enable_wal: bool) -> Result<Self, AppError> {
+        conn.busy_timeout(Duration::from_millis(5000))?;
+        conn.execute_batch("PRAGMA foreign_keys = ON;")?;
+        if enable_wal {
+            conn.pragma_update(None, "journal_mode", "WAL")?;
+            conn.pragma_update(None, "synchronous", "NORMAL")?;
+        }
+
+        let db = Self {
+            conn: Mutex::new(conn),
+        };
+        db.run_migrations()?;
+        Ok(db)
+    }
+
+    /// Runs all schema and FTS5 migrations idempotently.
+    pub fn run_migrations(&self) -> Result<(), AppError> {
+        self.with_conn(|conn| {
+            conn.execute_batch(schema::CORE_TABLES_SQL)?;
+            conn.execute_batch(schema_fts::FTS_SCHEMA_SQL)?;
+            Ok(())
+        })
+    }
+
+    /// Executes a closure with exclusive access to the underlying SQLite connection.
+    pub fn with_conn<T, F>(&self, f: F) -> Result<T, AppError>
+    where
+        F: FnOnce(&Connection) -> Result<T, AppError>,
+    {
+        let guard = self
+            .conn
+            .lock()
+            .map_err(|_| AppError::Internal("Database mutex poisoned".to_string()))?;
+        f(&guard)
+    }
+}

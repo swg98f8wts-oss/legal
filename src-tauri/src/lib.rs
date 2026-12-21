@@ -1,3 +1,6 @@
+pub mod core;
+pub mod db;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app_result = tauri::Builder::default()
