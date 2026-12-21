@@ -1,6 +1,9 @@
 mod codes_civil;
+mod codes_consumer;
 mod codes_other;
 mod codes_proc;
+mod codes_proc_extra;
+mod codes_public;
 mod codes_social;
 mod practice;
 mod rates_and_demo;
@@ -70,14 +73,7 @@ pub(crate) fn insert_code(tx: &Transaction<'_>, code: &SeedCode) -> Result<(), A
     tx.execute(
         "INSERT OR IGNORE INTO codes (id, short_code, title, full_title, category, edition_date, source, is_bundled)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'bundled_seed', 1)",
-        params![
-            code.id,
-            code.short_code,
-            code.title,
-            code.full_title,
-            code.category,
-            code.edition_date,
-        ],
+        params![code.id, code.short_code, code.title, code.full_title, code.category, code.edition_date],
     )?;
     Ok(())
 }
@@ -98,16 +94,8 @@ pub(crate) fn insert_article(tx: &Transaction<'_>, art: &SeedArticle) -> Result<
          (id, code_id, section_title, chapter_title, article_num, title, status, body_text, clauses_json, stemmed_text)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
-            id,
-            art.code_id,
-            art.section_title,
-            art.chapter_title,
-            art.article_num,
-            art.title,
-            art.status,
-            body_text,
-            clauses_json,
-            stemmed_text,
+            id, art.code_id, art.section_title, art.chapter_title,
+            art.article_num, art.title, art.status, body_text, clauses_json, stemmed_text,
         ],
     )?;
     Ok(())
@@ -132,8 +120,11 @@ pub fn seed_if_empty(db: &Database) -> Result<(), AppError> {
         let tx = conn.transaction()?;
         codes_civil::seed(&tx)?;
         codes_proc::seed(&tx)?;
+        codes_proc_extra::seed(&tx)?;
         codes_other::seed(&tx)?;
+        codes_public::seed(&tx)?;
         codes_social::seed(&tx)?;
+        codes_consumer::seed(&tx)?;
         practice::seed(&tx)?;
         templates::seed(&tx)?;
         rates_and_demo::seed(&tx)?;

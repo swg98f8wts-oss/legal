@@ -3,18 +3,8 @@ use crate::db::seed::{seed_if_empty, ArticleClause};
 use crate::db::Database;
 
 const EXPECTED_SHORT_CODES: [&str; 12] = [
-    "GK_RF",
-    "APK_RF",
-    "GPK_RF",
-    "KAS_RF",
-    "TK_RF",
-    "NK_RF",
-    "UK_RF",
-    "KOAP_RF",
-    "SK_RF",
-    "ZHK_RF",
-    "ZOZPP",
-    "CONSTITUTION",
+    "GK_RF", "APK_RF", "GPK_RF", "KAS_RF", "TK_RF", "NK_RF",
+    "UK_RF", "KOAP_RF", "SK_RF", "ZHK_RF", "ZOZPP", "CONSTITUTION",
 ];
 
 #[test]
@@ -29,15 +19,11 @@ fn test_seed_populates_all_12_rf_codes() {
             .collect::<Result<Vec<_>, _>>()?;
 
         for expected in EXPECTED_SHORT_CODES {
-            assert!(
-                found.iter().any(|c| c == expected),
-                "missing code {expected}, found: {found:?}"
-            );
+            assert!(found.iter().any(|c| c == expected), "missing code {expected}");
         }
 
         let clauses_raw: String = conn.query_row(
-            "SELECT a.clauses_json FROM articles a
-             JOIN codes c ON c.id = a.code_id
+            "SELECT a.clauses_json FROM articles a JOIN codes c ON c.id = a.code_id
              WHERE c.short_code = 'GK_RF' AND a.article_num = '395'",
             [],
             |row| row.get(0),
@@ -61,7 +47,6 @@ fn test_seed_populates_all_12_rf_codes() {
             |row| row.get(0),
         )?;
         assert!(fts_hits >= 1, "expected FTS5 match on stemmed RF article");
-
         Ok(())
     })
     .expect("verification queries");
@@ -126,7 +111,6 @@ fn test_seed_populates_practice_templates_rates_demo_clients() {
         let clients_count: i64 =
             conn.query_row("SELECT COUNT(*) FROM clients", [], |row| row.get(0))?;
         assert_eq!(clients_count, 2);
-
         Ok(())
     })
     .expect("verification queries");

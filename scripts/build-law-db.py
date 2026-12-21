@@ -9,90 +9,35 @@ into the Legal SQLite schema without breaking FTS5 triggers.
 from __future__ import annotations
 
 import argparse
-import html
 import json
-import re
 import sqlite3
 import urllib.request
 from pathlib import Path
 from typing import Any
 
-ARTICLE_RE = re.compile(
-    r"(?:^|\n)\s*Статья\s+(\d+(?:\.\d+)?)\.\s*([^\n]+)\n(.*?)(?=(?:\n\s*Статья\s+\d+(?:\.\d+)?\.)|\Z)",
-    re.DOTALL,
+from law_parser import (
+    decode_bytes,
+    parse_articles,
+    stem_russian,
+    strip_html,
+    strip_rtf,
 )
-CLAUSE_RE = re.compile(r"(?:^|\n)\s*(\d+)\.\s+([^\n]+)")
-RTF_HEX_RE = re.compile(r"\\'([0-9a-fA-F]{2})")
-RTF_CTRL_RE = re.compile(r"\\[a-zA-Z]+-?\d* ?|[{}]")
-TAG_RE = re.compile(r"<[^>]+>")
-TOKEN_RE = re.compile(r"[0-9A-Za-zА-Яа-яЁё]+")
 
 
-def normalize_russian(text: str) -> str:
-    """Normalizes Russian tokens consistently with stem_russian (lowercase, ё->е)."""
-    tokens = [t.lower().replace("ё", "е") for t in TOKEN_RE.findall(text)]
-    return " ".join(tokens)
-
-
-def strip_rtf(raw: str) -> str:
-    """Converts basic cp1251/UTF RTF statutory text into plain UTF-8 lines."""
-    def _decode_hex(match: re.Match[str]) -> str:
-        return bytes.fromhex(match.group(1)).decode("cp1251", errors="ignore")
-
-    text = raw.replace("\\par", "\n").replace("\\line", "\n")
-    text = RTF_HEX_RE.sub(_decode_hex, text)
-    text = RTF_CTRL_RE.sub("", text)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
-
-
-def strip_html(raw: str) -> str:
-    """Extracts plain text from ips.pravo.gov.ru HTML document."""
-    text = re.sub(r"(?i)<(?:br|p|div|li)[^>]*>", "\n", raw)
-    text = TAG_RE.sub("", text)
-    return html.unescape(re.sub(r"\n{3,}", "\n\n", text)).strip()
-
-
-def parse_clauses(body: str, kind: str = "p") -> list[dict[str, Any]]:
-    """Splits an article body into structured ArticleClause items."""
-    clauses: list[dict[str, Any]] = []
-    for num, text in CLAUSE_RE.findall(body):
-        clauses.append({"num": num, "kind": kind, "text": text.strip(), "subclauses": []})
-    if not clauses and body.strip():
-        clauses.append({"num": "1", "kind": kind, "text": body.strip(), "subclauses": []})
-    return clauses
-
-
-def parse_articles(plain_text: str, clause_kind: str = "p") -> list[dict[str, Any]]:
-    """Parses 'Статья N. Заголовок' blocks into structured article dicts."""
-    articles: list[dict[str, Any]] = []
-    for num, title, body in ARTICLE_RE.findall(plain_text):
-        clean_title = title.strip()
-        clean_body = body.strip()
-        status = "repealed" if "утратила силу" in clean_title.lower() else "active"
-        clauses = parse_clauses(clean_body, kind=clause_kind)
-        articles.append({
-            "article_num": num.strip(),
-            "title": clean_title,
-            "status": status,
-            "body_text": clean_body,
-            "clauses": clauses,
-        })
-    return articles
-
-
-def load_source(source: str) -> tuple[str, str]:
-    """Reads text from an https://ips.pravo.gov.ru URL or local file path."""
+def load_source(source: str, encoding: str | None = None) -> tuple[str, str]:
+    """Reads text from an ips.pravo.gov.ru URL or local file with charset detection."""
     if source.startswith(("http://", "https://")):
         req = urllib.request.Request(source, headers={"User-Agent": "LegalDesktop/1.0"})
         with urllib.request.urlopen(req, timeout=30) as resp:
             raw_bytes = resp.read()
+            header_charset = resp.headers.get_content_charset()
         ext = Path(source.split("?")[0]).suffix.lower()
-        encoding = "cp1251" if ext == ".rtf" else "utf-8"
-        return raw_bytes.decode(encoding, errors="ignore"), ext
+        return decode_bytes(raw_bytes, header_charset=header_charset, ext=ext, explicit=encoding), ext
+
     path = Path(source)
     ext = path.suffix.lower()
-    encoding = "cp1251" if ext == ".rtf" else "utf-8"
-    return path.read_text(encoding=encoding, errors="ignore"), ext
+    raw_bytes = path.read_bytes()
+    return decode_bytes(raw_bytes, header_charset=None, ext=ext, explicit=encoding), ext
 
 
 def import_into_db(
@@ -121,7 +66,7 @@ def import_into_db(
             for art in articles:
                 art_id = f"{code_id}:{art['article_num']}"
                 clauses_json = json.dumps(art["clauses"], ensure_ascii=False)
-                stemmed = normalize_russian(f"{art['article_num']} {art['title']} {art['body_text']}")
+                stemmed = stem_russian(f"{art['article_num']} {art['title']} {art['body_text']}")
                 conn.execute(
                     """INSERT INTO articles
                        (id, code_id, section_title, chapter_title, article_num, title, status, body_text, clauses_json, stemmed_text)
@@ -153,9 +98,10 @@ def main() -> None:
     parser.add_argument("--category", default="civil", help="Category: civil, procedural, tax, etc.")
     parser.add_argument("--edition-date", default="2026-01-01", help="Edition date YYYY-MM-DD")
     parser.add_argument("--clause-kind", default="p", choices=["p", "ch"], help="Clause kind")
+    parser.add_argument("--encoding", default=None, help="Explicit source encoding (e.g. cp1251, utf-8)")
     args = parser.parse_args()
 
-    raw, ext = load_source(args.source)
+    raw, ext = load_source(args.source, encoding=args.encoding)
     if ext == ".json":
         articles = json.loads(raw)
     elif ext == ".rtf":
