@@ -118,6 +118,9 @@ describe("AppShell & CommandPalette", () => {
     fireEvent.click(hit);
     expect(useAppStore.getState().commandPaletteOpen).toBe(false);
     expect(useAppStore.getState().lawPeek).toEqual({ codeId: "GK_RF", articleNum: "395" });
+
+    fireEvent.keyDown(window, { key: "л", code: "KeyK", ctrlKey: true });
+    expect(await screen.findByRole("dialog", { name: "Быстрый поиск" })).toBeTruthy();
   });
 
   it("imports zero non-Iconoir icon libraries across src/", () => {

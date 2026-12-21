@@ -71,10 +71,10 @@ export function AppShell() {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
-      if (key === "b") {
+      if (key === "b" || e.code === "KeyB") {
         e.preventDefault();
         useAppStore.getState().toggleSidebar();
-      } else if (key === "k") {
+      } else if (key === "k" || e.code === "KeyK") {
         e.preventDefault();
         const state = useAppStore.getState();
         state.setCommandPaletteOpen(!state.commandPaletteOpen);

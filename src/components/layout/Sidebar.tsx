@@ -31,7 +31,7 @@ export function Sidebar() {
     <aside
       data-testid="app-sidebar"
       style={{ width: sidebarCollapsed ? "56px" : "240px" }}
-      className="flex h-full shrink-0 flex-col overflow-hidden border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] transition-[width] duration-[220ms] ease-[var(--ease-harvey)]"
+      className="flex h-full shrink-0 flex-col overflow-hidden border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] transition-[width] duration-[var(--duration-normal)] ease-[var(--ease-harvey)]"
     >
       <div className="flex h-12 shrink-0 items-center justify-between px-3">
         <button
