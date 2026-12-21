@@ -1,0 +1,149 @@
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, State};
+
+use crate::commands::settings::load_app_settings;
+use crate::commands::AppState;
+use crate::core::ai::{
+    delete_chat_thread as core_delete_thread, list_chat_threads as core_list_threads,
+    load_thread_messages, run_local_agent, stream_openai_with_emitter, AssistantTurn, ChatContext,
+    ChatMessageRecord, ChatThreadRecord, StreamEventPayload,
+};
+use crate::core::{stem_russian, AppError};
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SendChatRequest {
+    pub thread_id: Option<String>,
+    pub prompt: String,
+    #[serde(default)]
+    pub context: ChatContext,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct GlobalSearchHit {
+    pub entity: String,
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub extra: Option<String>,
+}
+
+#[tauri::command]
+pub fn list_chat_threads(state: State<'_, AppState>, client_id: Option<String>) -> Result<Vec<ChatThreadRecord>, AppError> {
+    core_list_threads(&state.db, client_id.as_deref())
+}
+
+#[tauri::command]
+pub fn get_chat_messages(state: State<'_, AppState>, thread_id: String) -> Result<Vec<ChatMessageRecord>, AppError> {
+    load_thread_messages(&state.db, &thread_id)
+}
+
+#[tauri::command]
+pub fn delete_chat_thread(state: State<'_, AppState>, thread_id: String) -> Result<(), AppError> {
+    core_delete_thread(&state.db, &thread_id)
+}
+
+#[tauri::command]
+pub async fn send_chat_message(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: SendChatRequest,
+) -> Result<AssistantTurn, AppError> {
+    let prompt = request.prompt.trim();
+    if prompt.is_empty() {
+        return Err(AppError::Validation("Сообщение не может быть пустым".into()));
+    }
+    let settings = load_app_settings(&state.db)?;
+    let use_openai = settings.ai.mode == "openai"
+        && !settings.ai.base_url.trim().is_empty()
+        && !settings.ai.api_key.trim().is_empty();
+
+    if use_openai {
+        stream_openai_with_emitter(
+            &state.db,
+            &settings.ai,
+            request.thread_id.as_deref(),
+            prompt,
+            &request.context,
+            |ev| {
+                let _ = app.emit("chat:stream", &ev);
+            },
+        )
+        .await
+    } else {
+        let turn = run_local_agent(&state.db, request.thread_id.as_deref(), prompt, &request.context)?;
+        for tc in &turn.tool_calls {
+            let _ = app.emit(
+                "chat:stream",
+                &StreamEventPayload::ToolCall {
+                    thread_id: turn.thread_id.clone(),
+                    tool: tc.clone(),
+                },
+            );
+        }
+        let _ = app.emit(
+            "chat:stream",
+            &StreamEventPayload::Delta {
+                thread_id: turn.thread_id.clone(),
+                delta: turn.content.clone(),
+            },
+        );
+        let _ = app.emit("chat:stream", &StreamEventPayload::Done { turn: turn.clone() });
+        Ok(turn)
+    }
+}
+
+#[tauri::command]
+pub fn global_search(state: State<'_, AppState>, query: String, limit: Option<i64>) -> Result<Vec<GlobalSearchHit>, AppError> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(Vec::new());
+    }
+    let lim = limit.unwrap_or(6).clamp(1, 20);
+    let stemmed = stem_russian(q);
+    let pat = format!("%{q}%");
+
+    state.db.with_conn(|conn| {
+        let mut hits = Vec::new();
+        if !stemmed.is_empty() {
+            let mut st = conn.prepare(
+                "SELECT a.id, a.code_id, c.short_code, a.article_num, a.title
+                 FROM articles a JOIN codes c ON c.id = a.code_id JOIN articles_fts f ON f.rowid = a.rowid
+                 WHERE articles_fts MATCH ?1 ORDER BY bm25(articles_fts) LIMIT ?2",
+            )?;
+            for row in st.query_map(params![stemmed, lim], |r| {
+                Ok(GlobalSearchHit {
+                    entity: "article".into(),
+                    id: r.get(0)?,
+                    title: format!("Ст. {} {} — {}", r.get::<_, String>(3)?, r.get::<_, String>(2)?, r.get::<_, String>(4)?),
+                    subtitle: r.get::<_, String>(1)?,
+                    extra: Some(r.get::<_, String>(3)?),
+                })
+            })? { hits.push(row?); }
+
+            let mut st = conn.prepare(
+                "SELECT c.id, c.case_number, c.title, c.court_name
+                 FROM court_cases c JOIN court_cases_fts f ON f.rowid = c.rowid
+                 WHERE court_cases_fts MATCH ?1 ORDER BY bm25(court_cases_fts) LIMIT ?2",
+            )?;
+            for row in st.query_map(params![stemmed, lim], |r| {
+                Ok(GlobalSearchHit { entity: "practice".into(), id: r.get(0)?, title: r.get(2)?, subtitle: format!("{} · {}", r.get::<_, String>(1)?, r.get::<_, String>(3)?), extra: None })
+            })? { hits.push(row?); }
+        }
+        let mut st = conn.prepare("SELECT id, title, doc_type FROM documents WHERE title LIKE ?1 OR plain_text LIKE ?1 ORDER BY updated_at DESC LIMIT ?2")?;
+        for row in st.query_map(params![pat, lim], |r| {
+            Ok(GlobalSearchHit { entity: "document".into(), id: r.get(0)?, title: r.get(1)?, subtitle: r.get(2)?, extra: None })
+        })? { hits.push(row?); }
+
+        let mut st = conn.prepare("SELECT id, name, inn FROM clients WHERE name LIKE ?1 OR short_name LIKE ?1 OR inn LIKE ?1 LIMIT ?2")?;
+        for row in st.query_map(params![pat, lim], |r| {
+            Ok(GlobalSearchHit { entity: "client".into(), id: r.get(0)?, title: r.get(1)?, subtitle: format!("ИНН {}", r.get::<_, String>(2)?), extra: None })
+        })? { hits.push(row?); }
+
+        let mut st = conn.prepare("SELECT id, name, category FROM templates WHERE name LIKE ?1 LIMIT ?2")?;
+        for row in st.query_map(params![pat, lim], |r| {
+            Ok(GlobalSearchHit { entity: "template".into(), id: r.get(0)?, title: r.get(1)?, subtitle: r.get(2)?, extra: None })
+        })? { hits.push(row?); }
+        Ok(hits)
+    })
+}

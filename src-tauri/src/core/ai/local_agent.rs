@@ -1,0 +1,139 @@
+use serde_json::{json, Value};
+
+use crate::core::ai::history::{ensure_thread, save_chat_message};
+use crate::core::ai::local_review::run_contract_review;
+use crate::core::ai::{AssistantTurn, ChatContext, ToolTraceItem};
+use crate::core::citations::parse_citations;
+use crate::core::tools::execute_tool;
+use crate::core::AppError;
+use crate::db::Database;
+
+fn call_and_trace(db: &Database, traces: &mut Vec<ToolTraceItem>, name: &str, args: Value, ok_msg: &str) -> Option<Value> {
+    match execute_tool(db, name, args.clone()) {
+        Ok(val) => { traces.push(ToolTraceItem { name: name.into(), args, summary: ok_msg.into(), ok: true }); Some(val) }
+        Err(err) => { traces.push(ToolTraceItem { name: name.into(), args, summary: err.to_string(), ok: false }); None }
+    }
+}
+
+fn resolve_client(db: &Database, prompt: &str, ctx: &ChatContext, traces: &mut Vec<ToolTraceItem>) -> Option<Value> {
+    if let Some(cid) = ctx.client_id.as_deref() {
+        return call_and_trace(db, traces, "get_client", json!({ "client_id": cid }), "Загружена карточка доверителя");
+    }
+    let list = call_and_trace(db, traces, "list_clients", json!({}), "Проверен список доверителей")?;
+    let low = prompt.to_lowercase();
+    let matched_id = list["items"].as_array()?.iter().find_map(|c| {
+        let hit = ["short_name", "name"].iter().any(|k| {
+            c[k].as_str().unwrap_or("").to_lowercase()
+                .split(|ch: char| !ch.is_alphanumeric())
+                .filter(|w| w.chars().count() >= 4)
+                .any(|w| low.contains(w))
+        });
+        if hit { c["id"].as_str().map(str::to_string) } else { None }
+    })?;
+    call_and_trace(db, traces, "get_client", json!({ "client_id": matched_id }), "Загружены реквизиты доверителя")
+}
+
+fn extract_rub_amount(prompt: &str) -> Option<f64> {
+    let digits: String = prompt.chars().filter(|c| c.is_ascii_digit() || *c == ' ').collect();
+    digits.split_whitespace().filter_map(|t| t.parse::<f64>().ok()).find(|&v| v >= 1000.0)
+}
+
+fn draft_document(
+    db: &Database, prompt: &str, low: &str, ctx: &ChatContext, traces: &mut Vec<ToolTraceItem>,
+) -> (String, Option<String>, Option<String>) {
+    let client = resolve_client(db, prompt, ctx, traces);
+    let mut arts: Vec<Value> = parse_citations(prompt).iter().take(3).filter_map(|c| {
+        call_and_trace(db, traces, "get_article", json!({ "code_id": c.code_id, "article_num": c.article_num, "clause_num": c.clause_num }), &format!("Получена ст. {} ({})", c.article_num, c.code_id))
+    }).collect();
+    if arts.is_empty() {
+        if let Some(a) = call_and_trace(db, traces, "get_article", json!({ "code_id": "GK_RF", "article_num": "395" }), "Получена ст. 395 ГК РФ") {
+            arts.push(a);
+        }
+    }
+
+    let (doc_type, heading, prefix) = if low.contains("иск") {
+        ("claim", "ИСКОВОЕ ЗАЯВЛЕНИЕ", "Исковое заявление")
+    } else if low.contains("договор") {
+        ("contract", "ПРОЕКТ ДОГОВОРА", "Проект договора")
+    } else {
+        ("pretension", "ДОСУДЕБНАЯ ПРЕТЕНЗИЯ", "Досудебная претензия")
+    };
+    let cname = client.as_ref().and_then(|c| c["name"].as_str()).unwrap_or("Доверитель");
+    let cinn = client.as_ref().and_then(|c| c["inn"].as_str()).unwrap_or("—");
+    let caddr = client.as_ref().and_then(|c| c["address"].as_str()).unwrap_or("—");
+    let matter = client.as_ref().and_then(|c| c["matter_summary"].as_str()).unwrap_or(prompt);
+    let cid = client.as_ref().and_then(|c| c["id"].as_str());
+    let amount = extract_rub_amount(prompt).unwrap_or(1_450_000.0);
+
+    let norms: Vec<String> = arts.iter().map(|a| {
+        let excerpt: String = a["body_text"].as_str().unwrap_or("").chars().take(180).collect();
+        format!("• ст. {} {} («{}»): {excerpt}", a["article_num"].as_str().unwrap_or(""), a["short_code"].as_str().unwrap_or(""), a["title"].as_str().unwrap_or(""))
+    }).collect();
+    let blocks = json!([
+        { "type": "paragraph", "text": format!("От: {cname} (ИНН {cinn}, адрес: {caddr})") },
+        { "type": "heading", "level": 1, "text": heading },
+        { "type": "paragraph", "text": format!("Фабула и требования: {matter}") },
+        { "type": "paragraph", "text": format!("Правовое обоснование:\n{}", norms.join("\n")) },
+        { "type": "paragraph", "text": "На основании ст. 309, 310, 395 ГК РФ и ч. 5 ст. 4 АПК РФ предлагаем в течение 30 календарных дней добровольно исполнить обязательства." }
+    ]);
+
+    let (mut linked, mut rollback) = (None, None);
+    if let (Some(doc_id), true) = (ctx.active_doc_id.as_deref(), low.contains("обнов") || low.contains("дополн")) {
+        if let Some(upd) = call_and_trace(db, traces, "update_document", json!({ "doc_id": doc_id, "content_blocks": blocks }), "Документ обновлён (снимок отката сохранён)") {
+            linked = Some(doc_id.to_string());
+            rollback = upd["version_id"].as_str().map(str::to_string);
+        }
+    } else if let Some(created) = call_and_trace(
+        db, traces, "create_document",
+        json!({ "title": format!("{prefix} — {cname}"), "doc_type": doc_type, "client_id": cid, "content_blocks": blocks, "claim_amount": amount, "court_type": "arbitrazh" }),
+        "Создан новый документ в базе",
+    ) {
+        linked = created["id"].as_str().map(str::to_string);
+    }
+    let msg = format!("Подготовлен документ **«{prefix} — {cname}»** с подстановкой реквизитов доверителя и проверенных норм права ({}). Вы можете открыть его в редакторе A4 ниже.", norms.len());
+    (msg, linked, rollback)
+}
+
+/// Deterministic offline Legal Demo Agent exercising the unified Agent Tool Bus.
+pub fn run_local_agent(db: &Database, thread_id: Option<&str>, prompt: &str, ctx: &ChatContext) -> Result<AssistantTurn, AppError> {
+    let tid = ensure_thread(db, thread_id, prompt, ctx.client_id.as_deref())?;
+    let user_msg_id = save_chat_message(db, &tid, "user", prompt, &[], None)?;
+    let low = prompt.to_lowercase();
+    let (mut traces, mut linked_doc_id, mut rollback_version_id) = (Vec::new(), None, None);
+
+    let reply = if (low.contains("провер") || low.contains("риск") || low.contains("аудит"))
+        && (low.contains("договор") || !ctx.attached_file_ids.is_empty())
+    {
+        run_contract_review(db, prompt, ctx, &mut traces)?
+    } else if low.contains("претенз") || low.contains("иск") || low.contains("подготов") || low.contains("состав") {
+        let (msg, doc_id, ver_id) = draft_document(db, prompt, &low, ctx, &mut traces);
+        linked_doc_id = doc_id;
+        rollback_version_id = ver_id;
+        msg
+    } else if low.contains("госпошлин") || low.contains("пошлин") {
+        let amt = extract_rub_amount(prompt).unwrap_or(500_000.0);
+        let court = if low.contains("арбитраж") { "arbitrazh" } else { "soyu" };
+        let res = call_and_trace(db, &mut traces, "calculate_state_duty", json!({ "court_type": court, "claim_kind": "property", "party_kind": "organization", "claim_amount": amt }), "Выполнен расчёт госпошлины по 259-ФЗ").unwrap_or(Value::Null);
+        format!("**Расчёт госпошлины ({court}):**\nСумма: {:.2} ₽\nФормула: {}\nОснование: {}", res["duty_kopecks"].as_f64().unwrap_or(0.0) / 100.0, res["formula_text"].as_str().unwrap_or("—"), res["legal_basis"].as_str().unwrap_or("НК РФ"))
+    } else if low.contains("практик") || low.contains("пленум") || low.contains("судебн") {
+        let res = call_and_trace(db, &mut traces, "search_practice", json!({ "query": prompt, "limit": 5 }), "Подобрана судебная практика").unwrap_or(Value::Null);
+        let lines: Vec<String> = res["items"].as_array().into_iter().flatten().map(|c| format!("• **{}** ({}) — {}", c["case_number"].as_str().unwrap_or(""), c["court_name"].as_str().unwrap_or(""), c["legal_position"].as_str().unwrap_or(""))).collect();
+        if lines.is_empty() { "Подходящих позиций в локальной базе практики не найдено.".into() } else { format!("### Подобранная судебная практика\n\n{}", lines.join("\n\n")) }
+    } else {
+        let mut out: Vec<String> = parse_citations(prompt).iter().take(3).filter_map(|c| {
+            call_and_trace(db, &mut traces, "get_article", json!({ "code_id": c.code_id, "article_num": c.article_num }), &format!("Найдена ст. {} ({})", c.article_num, c.code_id))
+                .map(|a| format!("**Ст. {} {} — {}**\n{}", a["article_num"].as_str().unwrap_or(""), a["short_code"].as_str().unwrap_or(""), a["title"].as_str().unwrap_or(""), a["body_text"].as_str().unwrap_or("")))
+        }).collect();
+        if out.is_empty() {
+            if let Some(res) = call_and_trace(db, &mut traces, "search_laws", json!({ "query": prompt, "limit": 5 }), "Выполнен поиск по базе кодексов") {
+                for a in res["items"].as_array().into_iter().flatten() {
+                    out.push(format!("• **Ст. {} {}** — {}: {}", a["article_num"].as_str().unwrap_or(""), a["short_code"].as_str().unwrap_or(""), a["title"].as_str().unwrap_or(""), a["snippet"].as_str().unwrap_or("")));
+                }
+            }
+        }
+        if out.is_empty() { "Уточните запрос или укажите номер статьи / кодекса РФ — я проверю норму и подберу практику.".into() } else { out.join("\n\n") }
+    };
+
+    let assistant_msg_id = save_chat_message(db, &tid, "assistant", &reply, &traces, linked_doc_id.as_deref())?;
+    Ok(AssistantTurn { thread_id: tid, user_message_id: user_msg_id, assistant_message_id: assistant_msg_id, content: reply, tool_calls: traces, linked_doc_id, rollback_version_id })
+}

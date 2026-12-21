@@ -1,0 +1,139 @@
+use std::time::Duration;
+
+use futures_util::StreamExt;
+use serde_json::{json, Value};
+
+use crate::core::ai::history::{ensure_thread, load_thread_messages, save_chat_message};
+use crate::core::ai::sse_parser::SseAccumulator;
+use crate::core::ai::{AiConfig, AssistantTurn, ChatContext, StreamEventPayload, ToolTraceItem};
+use crate::core::tools::{execute_tool, tool_schemas};
+use crate::core::AppError;
+use crate::db::Database;
+
+const AI_CONNECT_TIMEOUT_SECS: u64 = 10;
+const AI_READ_TIMEOUT_SECS: u64 = 20;
+const MAX_TOOL_ROUNDS: usize = 5;
+const SYSTEM_PROMPT: &str = "Ты — ИИ-ассистент российского юриста в локальном приложении Legal. \
+Опирайся строго на законодательство РФ, используй доступные инструменты Tool Bus и всегда указывай точные ссылки на статьи кодексов РФ.";
+
+pub fn build_ai_http_client() -> Result<reqwest::Client, AppError> {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(AI_CONNECT_TIMEOUT_SECS))
+        .timeout(Duration::from_secs(AI_READ_TIMEOUT_SECS))
+        .build()
+        .map_err(|e| AppError::Network(format!("Не удалось создать HTTP-клиент ИИ: {e}")))
+}
+
+pub fn map_http_status_error(status: reqwest::StatusCode, body: &str) -> AppError {
+    let code = status.as_u16();
+    match code {
+        401 | 403 => AppError::Network(format!("Ошибка авторизации ИИ-провайдера (HTTP {code}): проверьте API-ключ в Настройках.")),
+        429 => AppError::Network("Превышен лимит запросов к ИИ-провайдеру (HTTP 429): повторите попытку позже.".into()),
+        500..=599 => AppError::Network(format!("Сервер ИИ-провайдера временно недоступен (HTTP {code}): повторите попытку позже.")),
+        _ => AppError::Network(format!("ИИ-провайдер вернул HTTP {code}: {}", body.trim().chars().take(160).collect::<String>())),
+    }
+}
+
+/// Verifies connectivity & authentication against an OpenAI-compatible endpoint (`GET /models`).
+pub async fn test_ai_connection(cfg: &AiConfig) -> Result<String, AppError> {
+    let base = cfg.base_url.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Err(AppError::Validation("Укажите базовый URL ИИ-провайдера".into()));
+    }
+    let client = build_ai_http_client()?;
+    let mut req = client.get(format!("{base}/models"));
+    if !cfg.api_key.trim().is_empty() {
+        req = req.bearer_auth(cfg.api_key.trim());
+    }
+    let resp = req.send().await.map_err(|e| AppError::Network(format!("Не удалось подключиться к ИИ-провайдеру: {e}")))?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        return Err(map_http_status_error(status, &resp.text().await.unwrap_or_default()));
+    }
+    Ok(format!("Подключение к {base} успешно проверено (HTTP {})", resp.status().as_u16()))
+}
+
+/// Streams a chat turn from an OpenAI-compatible SSE endpoint with up to 5 tool-call rounds.
+/// Preserves prior thread history untouched if HTTP 401/429/5xx or network failure occurs.
+pub async fn stream_openai_with_emitter<F>(
+    db: &Database,
+    cfg: &AiConfig,
+    thread_id: Option<&str>,
+    prompt: &str,
+    ctx: &ChatContext,
+    mut emit: F,
+) -> Result<AssistantTurn, AppError>
+where
+    F: FnMut(StreamEventPayload),
+{
+    let base = cfg.base_url.trim().trim_end_matches('/');
+    if base.is_empty() || cfg.model.trim().is_empty() {
+        return Err(AppError::Validation("Не настроены URL или модель ИИ-провайдера".into()));
+    }
+    let tid = ensure_thread(db, thread_id, prompt, ctx.client_id.as_deref())?;
+    let history = load_thread_messages(db, &tid)?;
+    let (client, schemas) = (build_ai_http_client()?, tool_schemas());
+
+    let mut messages = vec![json!({ "role": "system", "content": SYSTEM_PROMPT })];
+    for m in history.iter().rev().take(16).rev() {
+        messages.push(json!({ "role": m.role, "content": m.content }));
+    }
+    messages.push(json!({ "role": "user", "content": prompt }));
+
+    let (mut traces, mut linked_doc_id, mut rollback_version_id, mut final_text) = (Vec::new(), None, None, String::new());
+    for _ in 0..MAX_TOOL_ROUNDS {
+        let mut req = client.post(format!("{base}/chat/completions")).json(&json!({
+            "model": cfg.model.trim(), "messages": messages, "tools": schemas, "stream": true
+        }));
+        if !cfg.api_key.trim().is_empty() {
+            req = req.bearer_auth(cfg.api_key.trim());
+        }
+        let resp = req.send().await.map_err(|e| AppError::Network(format!("Сбой соединения с ИИ-провайдером: {e}")))?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            return Err(map_http_status_error(status, &resp.text().await.unwrap_or_default()));
+        }
+
+        let (mut acc, mut stream) = (SseAccumulator::default(), resp.bytes_stream());
+        while let Some(chunk) = stream.next().await {
+            let bytes = chunk.map_err(|e| AppError::Network(format!("Обрыв SSE-потока ИИ: {e}")))?;
+            acc.push_chunk(&String::from_utf8_lossy(&bytes), &tid, &mut emit);
+        }
+        let (text, pending_tools) = acc.into_parts();
+        if pending_tools.is_empty() {
+            final_text = text;
+            break;
+        }
+        let tc_json: Vec<Value> = pending_tools.iter().map(|tc| {
+            json!({ "id": tc.id, "type": "function", "function": { "name": tc.name, "arguments": tc.arguments } })
+        }).collect();
+        messages.push(json!({ "role": "assistant", "content": text, "tool_calls": tc_json }));
+
+        for tc in pending_tools {
+            let args: Value = serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
+            let (out, ok, summary) = match execute_tool(db, &tc.name, args.clone()) {
+                Ok(val) => {
+                    if tc.name == "create_document" || tc.name == "update_document" {
+                        if let Some(id) = val["id"].as_str() { linked_doc_id = Some(id.to_string()); }
+                        if let Some(vid) = val["version_id"].as_str() { rollback_version_id = Some(vid.to_string()); }
+                    }
+                    (val.to_string(), true, format!("Инструмент {} выполнен", tc.name))
+                }
+                Err(err) => (json!({ "error": err.to_string() }).to_string(), false, err.to_string()),
+            };
+            let item = ToolTraceItem { name: tc.name.clone(), args, summary, ok };
+            emit(StreamEventPayload::ToolCall { thread_id: tid.clone(), tool: item.clone() });
+            traces.push(item);
+            messages.push(json!({ "role": "tool", "tool_call_id": tc.id, "content": out }));
+        }
+    }
+
+    let user_msg_id = save_chat_message(db, &tid, "user", prompt, &[], None)?;
+    let assistant_msg_id = save_chat_message(db, &tid, "assistant", &final_text, &traces, linked_doc_id.as_deref())?;
+    let turn = AssistantTurn {
+        thread_id: tid, user_message_id: user_msg_id, assistant_message_id: assistant_msg_id,
+        content: final_text, tool_calls: traces, linked_doc_id, rollback_version_id,
+    };
+    emit(StreamEventPayload::Done { turn: turn.clone() });
+    Ok(turn)
+}

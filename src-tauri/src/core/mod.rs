@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod calculators;
 pub mod citations;
 pub mod citations_aliases;
@@ -9,6 +10,7 @@ pub mod law_import;
 pub mod practice_provider;
 pub mod pravo_client;
 pub mod stemmer;
+pub mod tools;
 
 #[cfg(test)]
 mod citations_tests;
