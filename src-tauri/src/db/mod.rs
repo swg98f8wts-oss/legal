@@ -1,5 +1,6 @@
 pub mod schema;
 pub mod schema_fts;
+pub mod seed;
 
 #[cfg(test)]
 mod tests;
@@ -71,5 +72,18 @@ impl Database {
             .lock()
             .map_err(|_| AppError::Internal("Database mutex poisoned".to_string()))?;
         f(&guard)
+    }
+
+    /// Executes a closure with exclusive mutable access to the underlying SQLite connection,
+    /// enabling explicit transactions via `conn.transaction()`.
+    pub fn with_conn_mut<T, F>(&self, f: F) -> Result<T, AppError>
+    where
+        F: FnOnce(&mut Connection) -> Result<T, AppError>,
+    {
+        let mut guard = self
+            .conn
+            .lock()
+            .map_err(|_| AppError::Internal("Database mutex poisoned".to_string()))?;
+        f(&mut guard)
     }
 }
