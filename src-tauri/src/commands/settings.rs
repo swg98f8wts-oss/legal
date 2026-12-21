@@ -45,6 +45,8 @@ impl Default for PracticeProviderConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     pub theme: String,
+    #[serde(default)]
+    pub reduced_motion: bool,
     pub ai: AiConfig,
     pub lawyer: LawyerProfile,
     pub practice_provider: PracticeProviderConfig,
@@ -54,6 +56,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             theme: "light".to_string(),
+            reduced_motion: false,
             ai: AiConfig::default(),
             lawyer: LawyerProfile::default(),
             practice_provider: PracticeProviderConfig::default(),
@@ -90,6 +93,9 @@ pub fn load_app_settings(db: &Database) -> Result<AppSettings, AppError> {
     if let Some(theme) = read_setting::<String>(db, "theme")? {
         cfg.theme = theme;
     }
+    if let Some(rm) = read_setting::<bool>(db, "reduced_motion")? {
+        cfg.reduced_motion = rm;
+    }
     if let Some(ai) = read_setting::<AiConfig>(db, "ai")? {
         cfg.ai = ai;
     }
@@ -110,6 +116,7 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, AppError>
 #[tauri::command]
 pub fn save_settings(state: State<'_, AppState>, settings: AppSettings) -> Result<AppSettings, AppError> {
     write_setting(&state.db, "theme", &settings.theme)?;
+    write_setting(&state.db, "reduced_motion", &settings.reduced_motion)?;
     write_setting(&state.db, "ai", &settings.ai)?;
     write_setting(&state.db, "lawyer", &settings.lawyer)?;
     write_setting(&state.db, "practice_provider", &settings.practice_provider)?;

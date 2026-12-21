@@ -21,6 +21,7 @@
     font-weight: 400;
     font-size: 16px;
     line-height: 1.45;
+    caret-color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -39,4 +40,36 @@
   select {
     font-family: inherit;
   }
+
+  ::selection {
+    background-color: var(--highlight-clause);
+    color: var(--text-primary);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-hairline) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--border-hairline);
+    border-radius: 3px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--text-muted);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
