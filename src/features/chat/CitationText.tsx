@@ -99,7 +99,7 @@ export function CitationText({ text, onOpenCitation }: CitationTextProps) {
         key={`${match.index}-${raw}`}
         type="button"
         onClick={() => onOpenCitation(ref)}
-        className="inline cursor-pointer rounded-[2px] p-0 text-left font-normal text-[var(--text-primary)] underline decoration-[var(--border-hairline)] underline-offset-[3px] transition-[text-decoration-color] duration-[var(--duration-fast)] ease-[var(--ease-harvey)] hover:decoration-[var(--text-primary)] focus-visible:outline-1 focus-visible:outline-[var(--text-primary)]"
+        className="inline cursor-pointer rounded-[4px] p-0 text-left font-normal text-[var(--text-primary)] underline decoration-[var(--border-hairline)] underline-offset-[3px] transition-[text-decoration-color] duration-[var(--duration-fast)] ease-[var(--ease-harvey)] hover:decoration-[var(--text-primary)] focus-visible:outline-1 focus-visible:outline-[var(--text-primary)]"
       >
         {raw}
       </button>,

@@ -7,19 +7,13 @@ import type { ChatSourcesState } from "./ChatComposer";
 import type { ChatUiMessage } from "./ChatMessageList";
 
 function formatAttachError(err: unknown): string {
-  if (err && typeof err === "object") {
-    const rec = err as { kind?: string; message?: string };
-    if (rec.kind === "PdfNoTextLayer") {
-      return rec.message || "PDF не содержит текстового слоя. Загрузите текстовый PDF или DOCX.";
-    }
-    if (typeof rec.message === "string" && rec.message.trim()) return rec.message;
-  }
-  return "Не удалось прикрепить файл.";
+  const rec = err && typeof err === "object" ? (err as { kind?: string; message?: string }) : null;
+  if (rec?.kind === "PdfNoTextLayer") return rec.message || "PDF не содержит текстового слоя.";
+  return rec?.message?.trim() || "Не удалось прикрепить файл.";
 }
 
 export function useChatSession() {
   const activeThreadId = useAppStore((s) => s.activeThreadId);
-  const activeDocId = useAppStore((s) => s.activeDocId);
   const openThread = useAppStore((s) => s.openThread);
   const refreshRecents = useAppStore((s) => s.refreshRecents);
 
@@ -33,7 +27,16 @@ export function useChatSession() {
   const [isSending, setIsSending] = useState(false);
   const [streamingText, setStreamingText] = useState("");
   const [streamingTools, setStreamingTools] = useState<ToolTraceItem[]>([]);
+
   const skipNextLoadRef = useRef<string | null>(null);
+  const requestGenRef = useRef(0);
+  const sendingRef = useRef(false);
+  const activeThreadRef = useRef<string | null>(activeThreadId);
+  activeThreadRef.current = activeThreadId;
+
+  function resetStreaming() {
+    sendingRef.current = false; setIsSending(false); setStreamingText(""); setStreamingTools([]);
+  }
 
   useEffect(() => {
     if (typeof ipc.listClients === "function") void ipc.listClients(null).then(setClients).catch(() => {});
@@ -45,24 +48,25 @@ export function useChatSession() {
     let unlisten: (() => void) | null = null;
     void ipc
       .onChatStream((p) => {
-        if (!active) return;
+        if (!active || !sendingRef.current) return;
+        if (p.kind !== "delta" && p.kind !== "tool_call") return;
+        if (activeThreadRef.current && p.thread_id !== activeThreadRef.current) return;
         if (p.kind === "delta") setStreamingText((prev) => prev + p.delta);
-        else if (p.kind === "tool_call") setStreamingTools((prev) => [...prev, p.tool]);
+        else setStreamingTools((prev) => [...prev, p.tool]);
       })
       .then((fn) => (active ? (unlisten = fn) : fn()))
       .catch(() => {});
-    return () => {
-      active = false;
-      unlisten?.();
-    };
+    return () => { active = false; unlisten?.(); };
   }, []);
 
   useEffect(() => {
-    if (!activeThreadId) return setMessages([]);
-    if (skipNextLoadRef.current === activeThreadId) {
+    if (skipNextLoadRef.current && skipNextLoadRef.current === activeThreadId) {
       skipNextLoadRef.current = null;
       return;
     }
+    requestGenRef.current += 1;
+    resetStreaming();
+    if (!activeThreadId) return setMessages([]);
     if (typeof ipc.getChatMessages !== "function") return;
     let active = true;
     void ipc.getChatMessages(activeThreadId).then((r) => active && setMessages(r)).catch(() => {});
@@ -72,10 +76,9 @@ export function useChatSession() {
   async function handleAttachFile() {
     setErrorText(null);
     try {
-      const selected = await openFileDialog({
-        multiple: false,
-        filters: [{ name: "Документы", extensions: ["docx", "pdf", "txt", "md"] }],
-      });
+    const selected = await openFileDialog({
+      multiple: false, filters: [{ name: "Документы", extensions: ["docx", "pdf", "txt", "md"] }],
+    });
       if (typeof selected !== "string" || !selected) return;
       const record = await ipc.attachClientFile(selectedClientId, selected);
       setAttachedFiles((prev) => [...prev, record]);
@@ -87,11 +90,10 @@ export function useChatSession() {
   async function handleSend() {
     const trimmed = prompt.trim();
     if (!trimmed || isSending) return;
-    setPrompt("");
-    setErrorText(null);
-    setIsSending(true);
-    setStreamingText("");
-    setStreamingTools([]);
+    const gen = ++requestGenRef.current;
+    sendingRef.current = true;
+    const threadDocId = [...messages].reverse().find((m) => m.linked_doc_id)?.linked_doc_id ?? null;
+    setPrompt(""); setErrorText(null); setIsSending(true); setStreamingText(""); setStreamingTools([]);
 
     const tempId = `local-${Date.now()}`;
     setMessages((prev) => [...prev, { id: tempId, role: "user", content: trimmed, tool_calls: [], linked_doc_id: null }]);
@@ -103,9 +105,10 @@ export function useChatSession() {
         context: {
           client_id: selectedClientId,
           attached_file_ids: sources.files ? attachedFiles.map((f) => f.id) : [],
-          active_doc_id: activeDocId,
+          active_doc_id: threadDocId,
         },
       });
+      if (requestGenRef.current !== gen) return;
       if (turn.thread_id !== activeThreadId) {
         skipNextLoadRef.current = turn.thread_id;
         openThread(turn.thread_id);
@@ -119,19 +122,16 @@ export function useChatSession() {
       ]);
       void refreshRecents();
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "Не удалось получить ответ ассистента.");
+      if (requestGenRef.current === gen) {
+        setErrorText(err instanceof Error ? err.message : "Не удалось получить ответ ассистента.");
+      }
     } finally {
-      setIsSending(false);
-      setStreamingText("");
-      setStreamingTools([]);
+      if (requestGenRef.current === gen) resetStreaming();
     }
   }
 
   function handleNewChat() {
-    openThread(null);
-    setMessages([]);
-    setAttachedFiles([]);
-    setErrorText(null);
+    requestGenRef.current += 1; resetStreaming(); openThread(null); setMessages([]); setAttachedFiles([]); setErrorText(null);
   }
 
   return {
