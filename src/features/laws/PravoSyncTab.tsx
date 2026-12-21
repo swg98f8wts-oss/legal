@@ -110,10 +110,10 @@ export function PravoSyncTab({ onImported }: PravoSyncTabProps) {
             {items.map((pub) => (
               <div key={pub.id} className="flex items-start justify-between gap-4 px-4 py-3.5">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-muted)] tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-muted)] tabular-nums">
                     <span className="font-medium text-[var(--text-secondary)]">№ {pub.eo_number}</span>
-                    {pub.publish_date && <span>· {pub.publish_date}</span>}
-                    {pub.authority && <span>· {pub.authority}</span>}
+                    {pub.publish_date && <span>{pub.publish_date}</span>}
+                    {pub.authority && <span>{pub.authority}</span>}
                   </div>
                   <div className="mt-1 text-[14px] font-medium text-[var(--text-primary)]">{pub.title}</div>
                   {pub.summary && <p className="mt-1 line-clamp-2 text-[13px] text-[var(--text-secondary)]">{pub.summary}</p>}

@@ -49,11 +49,12 @@ export function LawPeekNormTab({
         </div>
       )}
       {article.clauses.length > 0 ? (
-        article.clauses.map((clause) => {
-          const isHighlighted = targetClause === clause.clause_num;
+        article.clauses.map((clause, idx) => {
+          const clauseNum = clause.num ?? clause.clause_num ?? String(idx + 1);
+          const isHighlighted = targetClause === clauseNum;
           return (
             <div
-              key={clause.clause_num}
+              key={`${clauseNum}-${idx}`}
               ref={isHighlighted ? highlightedRef : undefined}
               data-highlighted={isHighlighted ? "true" : "false"}
               className={[
@@ -63,7 +64,7 @@ export function LawPeekNormTab({
                   : "",
               ].join(" ")}
             >
-              <span className="mr-1.5 font-medium tabular-nums">{clause.clause_num}.</span>
+              <span className="mr-1.5 font-medium tabular-nums">{clauseNum}.</span>
               <span>{clause.text}</span>
             </div>
           );

@@ -28,16 +28,19 @@ export function LawReaderPane({ article, loading, onOpenPractice }: LawReaderPan
     );
   }
 
-  const breadcrumb = [article.code_title, article.section_title, article.chapter_title]
+  const codeLabel = article.code_title || article.short_code;
+  const breadcrumb = [codeLabel, article.section_title, article.chapter_title]
     .filter((part) => Boolean(part && part.trim()))
-    .join(" · ");
+    .join(" / ");
 
   function handleCopy() {
     if (!article) return;
     const body = article.clauses.length > 0
-      ? article.clauses.map((c) => `${c.clause_num}. ${c.text}`).join("\n")
+      ? article.clauses
+          .map((c, idx) => `${c.num ?? c.clause_num ?? String(idx + 1)}. ${c.text}`)
+          .join("\n")
       : article.body_text;
-    const full = `Статья ${article.article_num} ${article.short_code}. ${article.title}\n${body}`;
+    const full = `Статья ${article.article_num} ${codeLabel}. ${article.title}\n${body}`;
     void navigator.clipboard?.writeText(full);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
@@ -55,7 +58,7 @@ export function LawReaderPane({ article, loading, onOpenPractice }: LawReaderPan
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[20px] leading-[1.25] font-normal text-[var(--text-primary)] tabular-nums">
-                Статья {article.article_num} {article.short_code}
+                Статья {article.article_num} {codeLabel}
               </h2>
               {article.status === "repealed" && (
                 <span className="rounded-[4px] border border-[var(--status-danger)] px-2 py-0.5 text-[11px] font-medium text-[var(--status-danger)]">
@@ -79,7 +82,7 @@ export function LawReaderPane({ article, loading, onOpenPractice }: LawReaderPan
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => onOpenPractice(`${article.article_num} ${article.short_code}`)}
+              onClick={() => onOpenPractice(`${article.article_num} ${codeLabel}`)}
             >
               <Journal width={14} height={14} strokeWidth={1.5} />
               <span>Открыть практику</span>
@@ -91,17 +94,20 @@ export function LawReaderPane({ article, loading, onOpenPractice }: LawReaderPan
       <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
         <div className="mx-auto flex max-w-[700px] flex-col gap-3">
           {article.clauses.length > 0 ? (
-            article.clauses.map((clause) => (
-              <div
-                key={clause.clause_num}
-                className="text-[14px] leading-[1.65] font-normal text-[var(--text-primary)]"
-              >
-                <span className="mr-2 font-medium text-[var(--text-secondary)] tabular-nums">
-                  {clause.clause_num}.
-                </span>
-                <span>{clause.text}</span>
-              </div>
-            ))
+            article.clauses.map((clause, idx) => {
+              const clauseNum = clause.num ?? clause.clause_num ?? String(idx + 1);
+              return (
+                <div
+                  key={`${clauseNum}-${idx}`}
+                  className="text-[14px] leading-[1.65] font-normal text-[var(--text-primary)]"
+                >
+                  <span className="mr-2 font-medium text-[var(--text-secondary)] tabular-nums">
+                    {clauseNum}.
+                  </span>
+                  <span>{clause.text}</span>
+                </div>
+              );
+            })
           ) : (
             <div className="whitespace-pre-wrap text-[14px] leading-[1.65] font-normal text-[var(--text-primary)]">
               {article.body_text}

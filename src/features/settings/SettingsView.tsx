@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SettingsAiSection } from "@/features/settings/SettingsAiSection";
 import { SettingsLawyerSection } from "@/features/settings/SettingsLawyerSection";
 import { SettingsLegalDbSection } from "@/features/settings/SettingsLegalDbSection";
@@ -24,13 +24,20 @@ const INITIAL_SETTINGS: AppSettings = {
 export function SettingsView() {
   const { theme, reducedMotion, setTheme, setReducedMotion, hydrateFromSettings } = useThemeStore();
   const [settings, setSettings] = useState<AppSettings>(INITIAL_SETTINGS);
+  const settingsRef = useRef<AppSettings>(INITIAL_SETTINGS);
   const [codeCount, setCodeCount] = useState(12);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  function updateSettings(next: AppSettings) {
+    settingsRef.current = next;
+    setSettings(next);
+  }
 
   useEffect(() => {
     void ipc.getSettings().then((loaded) => {
-      setSettings(loaded);
+      updateSettings(loaded);
       hydrateFromSettings(loaded.theme, loaded.reduced_motion);
     }).catch(() => {});
     if (typeof ipc.listCodes === "function") {
@@ -40,12 +47,18 @@ export function SettingsView() {
 
   async function persist(next: AppSettings, showNotice = true) {
     setSaving(true);
+    setSaveError(null);
     try {
       await ipc.saveSettings(next);
       if (showNotice) {
         setSavedNotice("Настройки сохранены");
         window.setTimeout(() => setSavedNotice(null), 1800);
       }
+    } catch (err) {
+      const msg = err && typeof err === "object" && "message" in err && typeof err.message === "string"
+        ? err.message
+        : "Не удалось сохранить настройки.";
+      setSaveError(msg);
     } finally {
       setSaving(false);
     }
@@ -53,27 +66,27 @@ export function SettingsView() {
 
   function handleThemeChange(mode: ThemeMode) {
     setTheme(mode);
-    setSettings((prev) => {
-      const next = { ...prev, theme: mode };
-      void persist(next, false);
-      return next;
-    });
+    const next = { ...settingsRef.current, theme: mode };
+    updateSettings(next);
+    void persist(next, false);
   }
 
   function handleReducedMotionToggle(enabled: boolean) {
     setReducedMotion(enabled);
-    setSettings((prev) => {
-      const next = { ...prev, reduced_motion: enabled };
-      void persist(next, false);
-      return next;
-    });
+    const next = { ...settingsRef.current, reduced_motion: enabled };
+    updateSettings(next);
+    void persist(next, false);
   }
 
   return (
     <div className="mx-auto flex w-full max-w-[680px] flex-col gap-7 px-8 py-7">
       <header className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-4">
         <h1 className="text-[28px] leading-[1.15] font-normal text-[var(--text-primary)]">Настройки</h1>
-        {savedNotice && <span className="text-[12px] text-[var(--text-muted)]">{savedNotice}</span>}
+        {saveError ? (
+          <span className="text-[12px] text-[var(--status-danger)]">{saveError}</span>
+        ) : savedNotice ? (
+          <span className="text-[12px] text-[var(--text-muted)]">{savedNotice}</span>
+        ) : null}
       </header>
 
       <section className="flex flex-col gap-4 border-b border-[var(--border-hairline)] pb-7">
@@ -109,23 +122,23 @@ export function SettingsView() {
       <SettingsAiSection
         ai={settings.ai}
         saving={saving}
-        onChange={(ai) => setSettings((prev) => ({ ...prev, ai }))}
-        onSave={() => void persist(settings)}
+        onChange={(ai) => updateSettings({ ...settingsRef.current, ai })}
+        onSave={() => void persist(settingsRef.current)}
       />
 
       <SettingsLegalDbSection
         codeCount={codeCount}
         provider={settings.practice_provider}
         saving={saving}
-        onChange={(practice_provider) => setSettings((prev) => ({ ...prev, practice_provider }))}
-        onSave={() => void persist(settings)}
+        onChange={(practice_provider) => updateSettings({ ...settingsRef.current, practice_provider })}
+        onSave={() => void persist(settingsRef.current)}
       />
 
       <SettingsLawyerSection
         lawyer={settings.lawyer}
         saving={saving}
-        onChange={(lawyer) => setSettings((prev) => ({ ...prev, lawyer }))}
-        onSave={() => void persist(settings)}
+        onChange={(lawyer) => updateSettings({ ...settingsRef.current, lawyer })}
+        onSave={() => void persist(settingsRef.current)}
       />
     </div>
   );

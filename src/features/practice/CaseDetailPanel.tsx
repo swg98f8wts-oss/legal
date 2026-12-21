@@ -50,11 +50,10 @@ export function CaseDetailPanel({ item }: CaseDetailPanelProps) {
   return (
     <article className="flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
       <header className="shrink-0 border-b border-[var(--border-hairline)] px-6 py-4">
-        <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--text-muted)] tabular-nums">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[var(--text-muted)] tabular-nums">
           <span>{COURT_LEVEL_LABELS[item.court_level] ?? item.court_level}</span>
-          <span>·</span>
           <span>{item.decision_date}</span>
-          {item.category && <><span>·</span><span>{CATEGORY_LABELS[item.category] ?? item.category}</span></>}
+          {item.category && <span>{CATEGORY_LABELS[item.category] ?? item.category}</span>}
         </div>
         <h2 className="mt-1.5 text-[20px] leading-[1.25] font-normal text-[var(--text-primary)]">{item.case_number}</h2>
         <div className="mt-1 text-[13px] font-normal text-[var(--text-secondary)]">{item.court_name}</div>

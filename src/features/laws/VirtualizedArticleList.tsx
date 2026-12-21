@@ -70,10 +70,11 @@ export function VirtualizedArticleList({
                 top: 0,
                 left: 0,
                 width: "100%",
+                height: `${vItem.size}px`,
                 transform: `translateY(${vItem.start}px)`,
               }}
               className={[
-                "flex cursor-pointer flex-col items-start border-b border-[var(--border-hairline)] px-4 py-2.5 text-left transition-colors duration-[var(--duration-fast)]",
+                "flex cursor-pointer flex-col justify-center items-start border-b border-[var(--border-hairline)] px-4 text-left transition-colors duration-[var(--duration-fast)]",
                 active
                   ? "bg-[var(--bg-hover)] text-[var(--text-primary)]"
                   : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]",

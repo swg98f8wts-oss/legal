@@ -106,7 +106,10 @@ export function PracticeView() {
                   ].join(" ")}
                 >
                   <div className="flex w-full items-center justify-between gap-2 text-[11px] text-[var(--text-muted)] tabular-nums">
-                    <span>{COURT_LEVEL_LABELS[item.court_level] ?? item.court_level} · {CATEGORY_LABELS[item.category] ?? item.category}</span>
+                    <span className="flex items-center gap-2">
+                      <span>{COURT_LEVEL_LABELS[item.court_level] ?? item.court_level}</span>
+                      <span>{CATEGORY_LABELS[item.category] ?? item.category}</span>
+                    </span>
                     <span>{item.decision_date}</span>
                   </div>
                   <div className="mt-1 text-[13px] font-medium text-[var(--text-primary)]">{item.case_number}</div>

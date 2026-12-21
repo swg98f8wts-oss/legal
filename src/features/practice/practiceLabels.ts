@@ -45,7 +45,10 @@ export function normalizeArticleFilter(input: string): string | null {
   if (trimmed.includes(":")) return trimmed;
   const match = trimmed.match(/^(?:ст\.?\s*)?([0-9]+(?:\.[0-9]+)?)\s+(.+)$/i);
   if (match) {
-    const codeId = resolveCodeId(match[2]);
+    const rawCode = match[2].trim();
+    const asciiUpper = rawCode.toUpperCase();
+    if (asciiUpper in CODE_SHORT_NAMES) return `${asciiUpper}:${match[1]}`;
+    const codeId = resolveCodeId(rawCode);
     if (codeId) return `${codeId}:${match[1]}`;
   }
   return trimmed;

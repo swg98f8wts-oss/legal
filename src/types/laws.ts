@@ -55,7 +55,9 @@ export interface LawSearchResult {
 }
 
 export interface ArticleClause {
-  clause_num: string;
+  num?: string;
+  clause_num?: string;
+  kind?: string;
   text: string;
 }
 

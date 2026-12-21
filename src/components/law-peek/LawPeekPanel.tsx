@@ -55,11 +55,15 @@ export function LawPeekPanel() {
 
   function buildCitationSnippet(): string {
     if (!article) return headerLabel;
+    const codeLabel = article.code_title || article.short_code;
     const matched = targetClause
-      ? article.clauses.find((c) => c.clause_num === targetClause)
+      ? article.clauses.find((c) => (c.num ?? c.clause_num) === targetClause)
       : null;
-    if (matched) return `п. ${matched.clause_num} ст. ${article.article_num} ${article.short_code}: «${matched.text}»`;
-    return `ст. ${article.article_num} ${article.short_code} «${article.title}»`;
+    if (matched) {
+      const num = matched.num ?? matched.clause_num ?? targetClause;
+      return `п. ${num} ст. ${article.article_num} ${codeLabel}: «${matched.text}»`;
+    }
+    return `ст. ${article.article_num} ${codeLabel} «${article.title}»`;
   }
 
   function handleInsert(text: string) {
