@@ -18,6 +18,7 @@ export interface AppState {
   activeThreadId: string | null;
   activeClientId: string | null;
   lawPeek: LawPeekRef | null;
+  editorInsertText: ((text: string) => void) | null;
   commandPaletteOpen: boolean;
   recentThreads: ChatThreadRecord[];
   recentDocs: DocumentRecord[];
@@ -30,6 +31,7 @@ export interface AppState {
   openClient: (clientId: string) => void;
   openLawPeek: (ref: LawPeekRef) => void;
   closeLawPeek: () => void;
+  setEditorInsertText: (fn: ((text: string) => void) | null) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   refreshRecents: () => Promise<void>;
 }
@@ -41,6 +43,7 @@ export const useAppStore = create<AppState>((set) => ({
   activeThreadId: null,
   activeClientId: null,
   lawPeek: null,
+  editorInsertText: null,
   commandPaletteOpen: false,
   recentThreads: [],
   recentDocs: [],
@@ -64,6 +67,8 @@ export const useAppStore = create<AppState>((set) => ({
   openLawPeek: (ref) => set({ lawPeek: ref }),
 
   closeLawPeek: () => set({ lawPeek: null }),
+
+  setEditorInsertText: (fn) => set({ editorInsertText: fn }),
 
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
 

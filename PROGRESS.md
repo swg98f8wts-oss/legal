@@ -17,6 +17,6 @@
 - [x] **Task 7** Rust Core: `Agent Tool Bus`, Local Demo Agent, OpenAI SSE + `document_versions` + Tauri IPC
 - [x] **Task 8** UI Shell: типизированный IPC, Zustand, сворачиваемый сайдбар (`Ctrl+B`), темы, палитра `Ctrl+K`
 - [x] **Task 9** UI: главный экран ИИ-чата (Harvey-стиль, вложения, `ToolCallTrace`, `GeneratedDocCard`, отмена правки ИИ)
-- [ ] **Task 10** UI: реестр документов/шаблонов, редактор TipTap A4, `Ctrl+Click` Law Peek + «Практика», калькуляторы, автошапки
+- [x] **Task 10** UI: реестр документов/шаблонов, редактор TipTap A4, `Ctrl+Click` Law Peek + «Практика», калькуляторы, автошапки
 - [ ] **Task 11** UI: справочник законов (`pravo.gov.ru`), судебная практика, простая CRM, настройки
 - [ ] **Task 12** Сквозная проверка, аудит инвариантов, сборка и `walkthrough.md`

@@ -1,7 +1,10 @@
 import { useEffect } from "react";
 import { CommandPalette } from "@/components/command/CommandPalette";
+import { LawPeekPanel } from "@/components/law-peek/LawPeekPanel";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { ChatView } from "@/features/chat/ChatView";
+import { DocumentsHub } from "@/features/documents/DocumentsHub";
+import { DocumentEditor } from "@/features/editor/DocumentEditor";
 import { ipc } from "@/lib/ipc";
 import { useAppStore, type AppRoute } from "@/store/useAppStore";
 import { subscribeSystemTheme, useThemeStore } from "@/store/useThemeStore";
@@ -91,10 +94,15 @@ export function AppShell() {
       <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--bg-canvas)]">
         {activeRoute === "chat" ? (
           <ChatView />
+        ) : activeRoute === "documents" ? (
+          <DocumentsHub />
+        ) : activeRoute === "editor" ? (
+          <DocumentEditor />
         ) : (
           <RoutePlaceholder route={activeRoute} />
         )}
       </main>
+      <LawPeekPanel />
       <CommandPalette />
     </div>
   );

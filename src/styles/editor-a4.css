@@ -1,0 +1,110 @@
+/* TipTap A4 Editor prose, RF legal citations & print layout */
+
+.legal-citation {
+  text-decoration: underline dotted var(--text-muted);
+  text-underline-offset: 3px;
+  border-radius: 2px;
+  transition:
+    background-color var(--duration-fast) var(--ease-harvey),
+    text-decoration-color var(--duration-fast) var(--ease-harvey);
+}
+
+.ctrl-held .legal-citation {
+  cursor: pointer;
+  text-decoration-color: var(--text-primary);
+}
+
+.ctrl-held .legal-citation:hover {
+  background-color: var(--highlight-clause);
+}
+
+.tiptap-a4 .ProseMirror {
+  outline: none;
+  min-height: 920px;
+  font-size: 12pt;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.tiptap-a4 .ProseMirror p {
+  margin: 0 0 8pt 0;
+}
+
+.tiptap-a4 .ProseMirror h1 {
+  font-family: inherit;
+  font-size: 15pt;
+  font-weight: 700;
+  margin: 14pt 0 8pt 0;
+}
+
+.tiptap-a4 .ProseMirror h2 {
+  font-family: inherit;
+  font-size: 13pt;
+  font-weight: 700;
+  margin: 12pt 0 6pt 0;
+}
+
+.tiptap-a4 .ProseMirror strong,
+.tiptap-a4 .ProseMirror b {
+  font-weight: 700;
+}
+
+.tiptap-a4 .ProseMirror ul {
+  list-style: disc;
+  padding-left: 20pt;
+  margin: 0 0 8pt 0;
+}
+
+.tiptap-a4 .ProseMirror ol {
+  list-style: decimal;
+  padding-left: 20pt;
+  margin: 0 0 8pt 0;
+}
+
+.tiptap-a4 .ProseMirror table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 10pt 0;
+  font-size: 10.5pt;
+}
+
+.tiptap-a4 .ProseMirror th,
+.tiptap-a4 .ProseMirror td {
+  border: 1px solid var(--border-hairline);
+  padding: 5pt 7pt;
+  vertical-align: top;
+}
+
+.tiptap-a4 .ProseMirror th {
+  background-color: var(--bg-surface);
+  font-weight: 700;
+}
+
+@page {
+  size: A4;
+  margin: 20mm 15mm 20mm 30mm;
+}
+
+@media print {
+  aside,
+  .no-print {
+    display: none !important;
+  }
+
+  html,
+  body,
+  #root,
+  main {
+    height: auto !important;
+    overflow: visible !important;
+    background: #FFFFFF !important;
+  }
+
+  .tiptap-a4 {
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: #FFFFFF !important;
+  }
+}
