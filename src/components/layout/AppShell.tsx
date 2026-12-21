@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { CommandPalette } from "@/components/command/CommandPalette";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { ChatView } from "@/features/chat/ChatView";
 import { ipc } from "@/lib/ipc";
 import { useAppStore, type AppRoute } from "@/store/useAppStore";
 import { subscribeSystemTheme, useThemeStore } from "@/store/useThemeStore";
@@ -88,7 +89,11 @@ export function AppShell() {
     <div className="flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <Sidebar />
       <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--bg-canvas)]">
-        <RoutePlaceholder route={activeRoute} />
+        {activeRoute === "chat" ? (
+          <ChatView />
+        ) : (
+          <RoutePlaceholder route={activeRoute} />
+        )}
       </main>
       <CommandPalette />
     </div>
