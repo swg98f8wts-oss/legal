@@ -15,20 +15,6 @@ on:
 
 jobs:
   build-windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: bootstrapper
-            offline: false
-            tauri_args: ""
-          - name: offline-bundle
-            offline: true
-            tauri_args: >-
-              --config '{"bundle":{"windows":{"webviewInstallMode":{"type":"embedBootstrapper"}}}}'
-    if: >-
-      !matrix.offline ||
-      github.event_name == 'workflow_dispatch' && inputs.include_offline_bundle == true
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -59,17 +45,62 @@ jobs:
       - name: Typecheck and test frontend
         run: pnpm tsc --noEmit && pnpm vitest run
 
-      - name: Build Tauri Windows installer (${{ matrix.name }})
+      - name: Build Tauri Windows installer (downloadBootstrapper)
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          args: ${{ matrix.tauri_args }}
 
       - name: Upload Windows installers
         uses: actions/upload-artifact@v4
         with:
-          name: legal-windows-${{ matrix.name }}
+          name: legal-windows-bootstrapper
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi
+
+  build-windows-offline:
+    if: github.event_name == 'workflow_dispatch' && inputs.include_offline_bundle == true
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and test frontend
+        run: pnpm tsc --noEmit && pnpm vitest run
+
+      - name: Build Tauri Windows installer (offlineInstaller)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: --config src-tauri/tauri.offline.conf.json
+
+      - name: Upload Windows offline installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: legal-windows-offline-bundle
           path: |
             src-tauri/target/release/bundle/nsis/*.exe
             src-tauri/target/release/bundle/msi/*.msi
