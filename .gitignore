@@ -1,0 +1,22 @@
+# Anti-timeout hook log
+.agents/recovery.log
+
+# Dependencies & builds
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Rust / Tauri
+src-tauri/target/
+*.rs.bk
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Superpowers SDD scratch
+.superpowers/
+.worktrees/

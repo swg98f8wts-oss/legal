@@ -1,0 +1,12 @@
+{
+  "anti-timeout-recovery": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./hooks/stop-auto-recover.py",
+        "timeout": 50
+      }
+    ]
+  }
+}
