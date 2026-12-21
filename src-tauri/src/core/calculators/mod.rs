@@ -62,7 +62,9 @@ pub enum PenaltyMode {
     Gk395,
     DailyPercent,
     KeyRateFraction,
+    #[serde(rename = "zozpp_1pct")]
     Zozpp1pct,
+    #[serde(rename = "zozpp_3pct")]
     Zozpp3pct,
 }
 
@@ -95,6 +97,9 @@ pub struct PenaltyResult {
 }
 
 pub(super) fn div_half_up(num: i128, den: i128) -> Result<i128, AppError> {
+    if den <= 0 {
+        return Err(AppError::Validation("Знаменатель расчёта должен быть больше 0".to_string()));
+    }
     num.checked_add(den / 2).map(|v| v / den).ok_or_else(overflow_err)
 }
 

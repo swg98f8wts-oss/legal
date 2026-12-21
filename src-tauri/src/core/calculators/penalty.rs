@@ -19,10 +19,11 @@ pub fn calculate_penalty(db: &Database, req: PenaltyRequest) -> Result<PenaltyRe
         PenaltyMode::Gk395 => calc_key_rate_based(db, principal, start, end, None),
         PenaltyMode::KeyRateFraction => {
             let denom = req.rate.unwrap_or(300.0);
-            if !denom.is_finite() || denom <= 0.0 {
-                return Err(AppError::Validation("Знаменатель доли ключевой ставки должен быть > 0".to_string()));
+            let denom_x100 = (denom * 100.0).round() as i128;
+            if !denom.is_finite() || denom <= 0.0 || denom_x100 <= 0 {
+                return Err(AppError::Validation("Знаменатель доли ключевой ставки должен быть ≥ 0.01".to_string()));
             }
-            calc_key_rate_based(db, principal, start, end, Some(denom))
+            calc_key_rate_based(db, principal, start, end, Some((denom, denom_x100)))
         }
         PenaltyMode::DailyPercent => {
             let rate = req.rate.ok_or_else(|| {
@@ -70,7 +71,7 @@ fn calc_key_rate_based(
     principal: i128,
     start: NaiveDate,
     end: NaiveDate,
-    fraction_denom: Option<f64>,
+    fraction: Option<(f64, i128)>,
 ) -> Result<PenaltyResult, AppError> {
     let rates = load_key_rates(db)?;
     let mut splits: Vec<NaiveDate> = rates.iter().map(|(d, _)| *d).filter(|d| *d > start && *d <= end).collect();
@@ -94,13 +95,13 @@ fn calc_key_rate_based(
         let rate_bp = (rate_pct * 100.0).round() as i128;
         let num = principal.checked_mul(i128::from(days)).and_then(|v| v.checked_mul(rate_bp)).ok_or_else(overflow_err)?;
 
-        let (amount, formula) = match fraction_denom {
+        let (amount, formula) = match fraction {
             None => {
                 let den = 10_000_i128.checked_mul(i128::from(y_days)).ok_or_else(overflow_err)?;
                 (div_half_up(num, den)?, format!("{} × {} / {} × {}%", fmt_rub(principal), days, y_days, rate_pct))
             }
-            Some(denom) => {
-                let den = 100_i128.checked_mul((denom * 100.0).round() as i128).ok_or_else(overflow_err)?;
+            Some((denom, denom_x100)) => {
+                let den = 100_i128.checked_mul(denom_x100).ok_or_else(overflow_err)?;
                 (div_half_up(num, den)?, format!("{} × {} дн. × 1/{} × {}%", fmt_rub(principal), days, denom, rate_pct))
             }
         };
@@ -115,9 +116,9 @@ fn calc_key_rate_based(
         if idx < splits.len() { cur = splits[idx]; }
     }
 
-    let basis = match fraction_denom {
+    let basis = match fraction {
         None => "ст. 395 ГК РФ (ключевая ставка ЦБ РФ)".to_string(),
-        Some(d) => format!("Неустойка 1/{d} ключевой ставки ЦБ РФ за день просрочки"),
+        Some((d, _)) => format!("Неустойка 1/{d} ключевой ставки ЦБ РФ за день просрочки"),
     };
     Ok(PenaltyResult { total_kopecks: to_i64(total_kop)?, total_days, periods, legal_basis: basis })
 }

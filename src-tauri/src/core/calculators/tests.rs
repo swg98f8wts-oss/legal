@@ -5,23 +5,13 @@ use crate::db::{seed::seed_if_empty, Database};
 const R: i64 = 100;
 
 fn prop_req(court_type: CourtType, rub: i64, zozpp: bool) -> StateDutyRequest {
-    StateDutyRequest {
-        court_type, claim_kind: ClaimKind::Property, party_kind: PartyKind::Individual,
-        claim_amount_kopecks: Some(rub * R), is_consumer_zozpp: zozpp,
-    }
+    StateDutyRequest { court_type, claim_kind: ClaimKind::Property, party_kind: PartyKind::Individual, claim_amount_kopecks: Some(rub * R), is_consumer_zozpp: zozpp }
 }
-
 fn order_req(court_type: CourtType, rub: i64) -> StateDutyRequest {
-    StateDutyRequest {
-        court_type, claim_kind: ClaimKind::CourtOrder, party_kind: PartyKind::Individual,
-        claim_amount_kopecks: Some(rub * R), is_consumer_zozpp: false,
-    }
+    StateDutyRequest { court_type, claim_kind: ClaimKind::CourtOrder, party_kind: PartyKind::Individual, claim_amount_kopecks: Some(rub * R), is_consumer_zozpp: false }
 }
-
 fn fixed_req(court_type: CourtType, claim_kind: ClaimKind, party_kind: PartyKind) -> StateDutyRequest {
-    StateDutyRequest {
-        court_type, claim_kind, party_kind, claim_amount_kopecks: None, is_consumer_zozpp: false,
-    }
+    StateDutyRequest { court_type, claim_kind, party_kind, claim_amount_kopecks: None, is_consumer_zozpp: false }
 }
 
 #[test]
@@ -135,4 +125,20 @@ fn test_penalty_gk395_and_contractual() {
         date_from: "2024-09-16".into(), date_to: "2024-09-25".into(), rate: Some(300.0),
     }).unwrap();
     assert_eq!(frac.total_kopecks, 1_900 * R);
+
+    let tiny = calculate_penalty(&db, PenaltyRequest {
+        mode: PenaltyMode::KeyRateFraction, principal_kopecks: 300_000 * R,
+        date_from: "2024-09-16".into(), date_to: "2024-09-25".into(), rate: Some(0.001),
+    }).unwrap_err();
+    assert!(matches!(tiny, AppError::Validation(_)));
+
+    let modes = [
+        (PenaltyMode::Gk395, "\"gk395\""), (PenaltyMode::DailyPercent, "\"daily_percent\""),
+        (PenaltyMode::KeyRateFraction, "\"key_rate_fraction\""), (PenaltyMode::Zozpp1pct, "\"zozpp_1pct\""),
+        (PenaltyMode::Zozpp3pct, "\"zozpp_3pct\""),
+    ];
+    for (m, w) in modes {
+        assert_eq!(serde_json::to_string(&m).unwrap(), w);
+        assert_eq!(serde_json::from_str::<PenaltyMode>(w).unwrap(), m);
+    }
 }
