@@ -117,4 +117,10 @@ fn test_parse_additional_aliases_and_boundary_guards() {
     for c in &refs {
         assert_slice_matches_raw(text, c);
     }
+
+    let nom_text = "Статья 395 ГК РФ регулирует ответственность за неисполнение денежного обязательства.";
+    let nom_refs = parse_citations(nom_text);
+    assert_eq!(nom_refs.len(), 1, "expected 1 nominative citation, got: {nom_refs:?}");
+    assert_eq!((nom_refs[0].code_id.as_str(), nom_refs[0].article_num.as_str()), ("GK_RF", "395"));
+    assert_slice_matches_raw(nom_text, &nom_refs[0]);
 }

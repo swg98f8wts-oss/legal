@@ -82,8 +82,8 @@ fn build_table(node: &Value) -> Table {
             let is_hdr = cv.get("type").and_then(Value::as_str) == Some("tableHeader");
             let mut cell = TableCell::new().width(cell_w, WidthType::Dxa);
             match cv.get("content").and_then(Value::as_array) {
-                Some(blocks) => for b in blocks { cell = cell.add_paragraph(build_paragraph(b, None, is_hdr, 22)); },
-                None => cell = cell.add_paragraph(Paragraph::new()),
+                Some(blocks) if !blocks.is_empty() => for b in blocks { cell = cell.add_paragraph(build_paragraph(b, None, is_hdr, 22)); },
+                _ => cell = cell.add_paragraph(Paragraph::new()),
             }
             cell
         }).collect();

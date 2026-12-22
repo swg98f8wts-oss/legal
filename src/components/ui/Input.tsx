@@ -12,7 +12,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
     <input
       ref={ref}
       className={[
-        "h-8 w-full rounded-[4px] bg-[var(--bg-surface)] px-2.5 text-[14px] font-normal",
+        "h-8 w-full rounded-[4px] bg-[var(--bg-surface)] px-3 text-[14px] font-normal",
         "text-[var(--text-primary)] placeholder:text-[var(--text-muted)]",
         "border transition-colors duration-[var(--duration-fast)] ease-[var(--ease-harvey)]",
         hasError

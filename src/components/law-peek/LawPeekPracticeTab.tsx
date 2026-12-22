@@ -40,8 +40,9 @@ export function LawPeekPracticeTab({
             <div className="text-[13px] leading-[1.35] font-medium text-[var(--text-primary)]">
               {item.case_number}
             </div>
-            <div className="mt-0.5 text-[12px] font-normal text-[var(--text-muted)] tabular-nums">
-              {item.court_name} · {item.decision_date}
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] font-normal text-[var(--text-muted)] tabular-nums">
+              <span>{item.court_name}</span>
+              <span>{item.decision_date}</span>
             </div>
             <p className="mt-2 text-[13px] leading-[1.45] font-normal text-[var(--text-secondary)]">
               {item.legal_position || item.summary}

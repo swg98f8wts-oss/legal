@@ -23,6 +23,7 @@ export function CommandPalette() {
       setQuery("");
       setHits([]);
       setSelectedIndex(0);
+      setLoading(false);
     } else {
       inputRef.current?.focus();
     }
@@ -32,8 +33,7 @@ export function CommandPalette() {
     if (!open) return;
     const trimmed = query.trim();
     if (!trimmed) {
-      setHits([]);
-      setSelectedIndex(0);
+      setHits([]); setSelectedIndex(0); setLoading(false);
       return;
     }
     let cancelled = false;

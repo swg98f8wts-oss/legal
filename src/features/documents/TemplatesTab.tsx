@@ -6,19 +6,12 @@ import { ipc } from "@/lib/ipc";
 import type { ClientRecord, TemplateRecord } from "@/types/legal";
 
 const CATEGORY_FILTERS = [
-  { id: "all", label: "Все" },
-  { id: "claim", label: "Иски" },
-  { id: "pretension", label: "Претензии" },
-  { id: "contract", label: "Договоры" },
+  { id: "all", label: "Все" }, { id: "claim", label: "Иски" },
+  { id: "pretension", label: "Претензии" }, { id: "contract", label: "Договоры" },
   { id: "other", label: "Другое" },
 ];
 
-const CATEGORY_LABELS: Record<string, string> = {
-  claim: "Иск",
-  pretension: "Претензия",
-  contract: "Договор",
-  other: "Другое",
-};
+const CATEGORY_LABELS: Record<string, string> = { claim: "Иск", pretension: "Претензия", contract: "Договор", other: "Другое" };
 
 interface TemplatesTabProps {
   templates: TemplateRecord[];
@@ -32,17 +25,19 @@ export function TemplatesTab({ templates, clients, onRefresh, onOpenDoc }: Templ
   const [selectedClientId, setSelectedClientId] = useState("");
   const [modalTemplate, setModalTemplate] = useState<TemplateRecord | null | undefined>(undefined);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const visible = category === "all"
-    ? templates
-    : templates.filter((t) => t.category === category);
+  const visible = category === "all" ? templates : templates.filter((t) => t.category === category);
 
   async function handleCreateDoc(tpl: TemplateRecord) {
+    setError(null);
     setBusyId(tpl.id);
     try {
       const doc = await ipc.createFromTemplate(tpl.id, null, selectedClientId || null, null);
       await onRefresh();
       onOpenDoc(doc.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось создать документ из шаблона");
     } finally {
       setBusyId(null);
     }
@@ -50,8 +45,13 @@ export function TemplatesTab({ templates, clients, onRefresh, onOpenDoc }: Templ
 
   async function handleDelete(tpl: TemplateRecord) {
     if (tpl.is_builtin) return;
-    await ipc.deleteTemplate(tpl.id);
-    await onRefresh();
+    setError(null);
+    try {
+      await ipc.deleteTemplate(tpl.id);
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось удалить шаблон");
+    }
   }
 
   return (
@@ -94,6 +94,12 @@ export function TemplatesTab({ templates, clients, onRefresh, onOpenDoc }: Templ
         </div>
       </div>
 
+      {error && (
+        <div role="alert" className="rounded-[4px] border border-[var(--status-danger)] px-3 py-2 text-[12px] text-[var(--status-danger)]">
+          {error}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {visible.map((tpl) => (
           <div
@@ -109,7 +115,7 @@ export function TemplatesTab({ templates, clients, onRefresh, onOpenDoc }: Templ
               </div>
               <div className="mt-1.5 text-[12px] text-[var(--text-muted)]">
                 {tpl.is_builtin ? "Встроенный шаблон" : "Пользовательский шаблон"}
-                {tpl.variables.length > 0 ? ` · ${tpl.variables.length} перем.` : ""}
+                {tpl.variables.length > 0 ? `, ${tpl.variables.length} перем.` : ""}
               </div>
             </div>
 
@@ -133,11 +139,7 @@ export function TemplatesTab({ templates, clients, onRefresh, onOpenDoc }: Templ
       </div>
 
       {modalTemplate !== undefined && (
-        <TemplateModal
-          template={modalTemplate}
-          onClose={() => setModalTemplate(undefined)}
-          onSaved={() => void onRefresh()}
-        />
+        <TemplateModal template={modalTemplate} onClose={() => setModalTemplate(undefined)} onSaved={() => void onRefresh()} />
       )}
     </div>
   );

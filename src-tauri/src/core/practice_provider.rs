@@ -58,7 +58,9 @@ impl<'a> PracticeProvider for LocalPracticeProvider<'a> {
             let limit = if query.limit == 0 { 20 } else { query.limit.min(100) } as i64;
             let q_stem = query.q.as_deref().map(stem_russian).filter(|s| !s.is_empty());
             let level = query.level.as_deref().filter(|s| !s.trim().is_empty());
-            let art_pat = query.article.as_deref().filter(|s| !s.trim().is_empty()).map(|a| format!("%{a}%"));
+            let art_pat = query.article.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|a| {
+                if a.contains(':') { format!("%\"{a}\"%") } else { format!("%{a}%") }
+            });
 
             self.db.with_conn(|conn| {
                 let sql = if q_stem.is_some() {

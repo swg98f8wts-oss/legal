@@ -50,7 +50,7 @@ export function LawPeekPanel() {
 
   const targetClause = lawPeek.clauseNum ?? article?.highlight_clause ?? null;
   const headerLabel = article
-    ? `ст. ${article.article_num} ${article.short_code}`
+    ? `ст. ${article.article_num} ${article.code_title || article.short_code}`
     : `ст. ${lawPeek.articleNum} (${lawPeek.codeId})`;
 
   function buildCitationSnippet(): string {
@@ -132,10 +132,10 @@ export function LawPeekPanel() {
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-4 py-2.5">
-        <Button size="sm" variant="primary" onClick={() => handleInsert(buildCitationSnippet())}>
+        <Button size="sm" variant="primary" disabled={loading || !article} onClick={() => handleInsert(buildCitationSnippet())}>
           Вставить цитату
         </Button>
-        <Button size="sm" variant="secondary" onClick={handleCopy}>
+        <Button size="sm" variant="secondary" disabled={loading || !article} onClick={handleCopy}>
           {copied ? <Check width={14} height={14} strokeWidth={1.5} /> : <Copy width={14} height={14} strokeWidth={1.5} />}
           <span>{copied ? "Скопировано" : "Копировать"}</span>
         </Button>

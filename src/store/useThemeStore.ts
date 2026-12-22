@@ -43,9 +43,12 @@ export interface ThemeState {
   hydrateFromSettings: (theme: string, reducedMotion: boolean) => void;
 }
 
+const initialReducedMotion = getStoredReducedMotion();
+applyReducedMotion(initialReducedMotion);
+
 export const useThemeStore = create<ThemeState>((set) => ({
   theme: getStoredTheme(),
-  reducedMotion: getStoredReducedMotion(),
+  reducedMotion: initialReducedMotion,
 
   setTheme: (theme) => {
     applyTheme(theme);

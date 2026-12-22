@@ -123,7 +123,7 @@ pub fn global_search(state: State<'_, AppState>, query: String, limit: Option<i6
                  WHERE court_cases_fts MATCH ?1 ORDER BY bm25(court_cases_fts) LIMIT ?2",
             )?;
             for row in st.query_map(params![stemmed, lim], |r| {
-                Ok(GlobalSearchHit { entity: "practice".into(), id: r.get(0)?, title: r.get(2)?, subtitle: format!("{} · {}", r.get::<_, String>(1)?, r.get::<_, String>(3)?), extra: None })
+                Ok(GlobalSearchHit { entity: "practice".into(), id: r.get(0)?, title: r.get(2)?, subtitle: format!("{} — {}", r.get::<_, String>(1)?, r.get::<_, String>(3)?), extra: None })
             })? { hits.push(row?); }
         }
         let mut st = conn.prepare("SELECT id, title, doc_type FROM documents WHERE title LIKE ?1 OR plain_text LIKE ?1 ORDER BY updated_at DESC LIMIT ?2")?;
