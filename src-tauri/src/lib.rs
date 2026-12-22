@@ -2,9 +2,10 @@ pub mod commands;
 pub mod core;
 pub mod db;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 use crate::commands::AppState;
+use crate::db::seed::full_corpus::ensure_full_rf_corpus;
 use crate::db::seed::seed_if_empty;
 use crate::db::Database;
 
@@ -22,6 +23,17 @@ pub fn run() {
 
             let db = Database::open(&db_path)?;
             seed_if_empty(&db)?;
+            let bg_path = db_path.clone();
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                if let Ok(bg_db) = Database::open(&bg_path) {
+                    if let Ok(loaded) = ensure_full_rf_corpus(&bg_db) {
+                        if loaded > 0 {
+                            let _ = handle.emit("corpus:ready", loaded);
+                        }
+                    }
+                }
+            });
             app.manage(AppState { db, files_dir });
             Ok(())
         })
@@ -65,6 +77,9 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::test_ai_connection,
+            commands::system::list_system_fonts,
+            commands::system::set_ui_zoom,
+            commands::system::set_window_theme,
         ])
         .run(tauri::generate_context!());
 

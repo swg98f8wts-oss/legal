@@ -1,18 +1,28 @@
 import type { Editor } from "@tiptap/react";
 import {
-  AlignCenter, AlignLeft, AlignRight, Bold, Calculator, Download,
-  Italic, List, NumberedListLeft, Printer, Slash, Table, Underline, Upload,
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Calculator,
+  ChatBubbleEmpty, Copy, Cut, Download, Erase, Italic, List, NumberedListLeft,
+  PasteClipboard, Printer, Redo, Search, Slash, Strikethrough, Table,
+  Underline, Undo, Upload,
 } from "iconoir-react";
 import { CalculatorPopover } from "@/features/editor/CalculatorPopover";
+import { EditorColorMenu } from "@/features/editor/EditorColorMenu";
+import { applyFontSize } from "@/features/editor/extensions/WordFormatExtensions";
+import {
+  applyParagraphStyle, currentStyleValue, FONT_SIZES, getActiveFontSize,
+  RibbonBtn, RibbonSep,
+} from "@/features/editor/EditorRibbonGroups";
+import { FontPicker } from "@/features/editor/FontPicker";
 import { SlashClausesMenu, type SlashClauseBlock } from "@/features/editor/SlashClausesMenu";
+import { toast } from "@/store/useToastStore";
 import type { PenaltyResult } from "@/types/legal";
 
-export type SheetFont = "times" | "serif" | "sans";
+export type SheetFont = string;
 
 interface EditorToolbarProps {
   editor: Editor | null;
-  sheetFont: SheetFont;
-  onChangeSheetFont: (font: SheetFont) => void;
+  sheetFont: string;
+  onChangeSheetFont: (font: string) => void;
   slashOpen: boolean;
   onToggleSlash: () => void;
   onInsertSlashBlock: (block: SlashClauseBlock) => void;
@@ -20,89 +30,147 @@ interface EditorToolbarProps {
   onToggleCalc: () => void;
   onInsertDuty: (claimKopecks: number, dutyKopecks: number) => void;
   onInsertPenaltyTable: (result: PenaltyResult) => void;
+  findOpen: boolean;
+  onToggleFind: () => void;
+  docAiOpen: boolean;
+  onToggleDocAi: () => void;
   onImportDocx: () => void;
   onExportDocx: () => void;
   onPrint: () => void;
 }
 
-function ToolBtn({ active = false, title, onClick, children }: { active?: boolean; title: string; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      onClick={onClick}
-      className={[
-        "inline-flex h-7 min-w-7 cursor-pointer items-center justify-center gap-1 rounded-[4px] px-1.5 text-[12px] font-medium transition-colors duration-[var(--duration-fast)]",
-        active ? "bg-[var(--bg-hover)] text-[var(--text-primary)]" : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
-      ].join(" ")}
-    >
-      {children}
-    </button>
-  );
-}
-
-export function EditorToolbar({
-  editor, sheetFont, onChangeSheetFont, slashOpen, onToggleSlash, onInsertSlashBlock,
-  calcOpen, onToggleCalc, onInsertDuty, onInsertPenaltyTable, onImportDocx, onExportDocx, onPrint,
-}: EditorToolbarProps) {
+export function EditorToolbar(props: EditorToolbarProps) {
+  const {
+    editor, sheetFont, onChangeSheetFont, slashOpen, onToggleSlash, onInsertSlashBlock,
+    calcOpen, onToggleCalc, onInsertDuty, onInsertPenaltyTable, findOpen, onToggleFind,
+    docAiOpen, onToggleDocAi, onImportDocx, onExportDocx, onPrint,
+  } = props;
   if (!editor) return null;
 
+  const fontSize = getActiveFontSize(editor);
+  const activeFont = (editor.getAttributes("textStyle").fontFamily as string | undefined) || sheetFont;
+
+  function stepSize(dir: 1 | -1) {
+    if (!editor) return;
+    const idx = FONT_SIZES.findIndex((s) => s >= fontSize);
+    const nextIdx = Math.min(FONT_SIZES.length - 1, Math.max(0, (idx === -1 ? 4 : idx) + dir));
+    applyFontSize(editor, `${FONT_SIZES[nextIdx]}pt`);
+  }
+
+  async function handleClipboard(action: "copy" | "cut" | "paste") {
+    if (!editor) return;
+    const { from, to } = editor.state.selection;
+    const selected = editor.state.doc.textBetween(from, to, "\n");
+    try {
+      if (action === "copy" && selected) {
+        await navigator.clipboard.writeText(selected);
+        toast("Фрагмент скопирован");
+      } else if (action === "cut" && selected) {
+        await navigator.clipboard.writeText(selected);
+        editor.chain().focus().deleteSelection().run();
+      } else if (action === "paste") {
+        const text = await navigator.clipboard.readText();
+        if (text) editor.chain().focus().insertContent(text).run();
+      }
+    } catch {
+      toast("Буфер обмена недоступен — используйте Ctrl+C / Ctrl+V", "danger");
+    }
+  }
+
   return (
-    <div className="no-print relative flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-1.5">
+    <div className="no-print relative flex flex-col gap-1 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5">
       <div className="relative flex flex-wrap items-center gap-0.5">
-        <ToolBtn title="Жирный" active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}><Bold width={14} height={14} strokeWidth={1.5} /></ToolBtn>
-        <ToolBtn title="Курсив" active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic width={14} height={14} strokeWidth={1.5} /></ToolBtn>
-        <ToolBtn title="Подчёркнутый" active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}><Underline width={14} height={14} strokeWidth={1.5} /></ToolBtn>
-        <span className="mx-1 h-4 w-px bg-[var(--border-hairline)]" />
-        <ToolBtn title="Заголовок 1" active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}>H1</ToolBtn>
-        <ToolBtn title="Заголовок 2" active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>H2</ToolBtn>
-        <span className="mx-1 h-4 w-px bg-[var(--border-hairline)]" />
-        <ToolBtn title="По левому краю" active={editor.isActive({ textAlign: "left" })} onClick={() => editor.chain().focus().setTextAlign("left").run()}><AlignLeft width={14} height={14} strokeWidth={1.5} /></ToolBtn>
-        <ToolBtn title="По центру" active={editor.isActive({ textAlign: "center" })} onClick={() => editor.chain().focus().setTextAlign("center").run()}><AlignCenter width={14} height={14} strokeWidth={1.5} /></ToolBtn>
-        <ToolBtn title="По правому краю" active={editor.isActive({ textAlign: "right" })} onClick={() => editor.chain().focus().setTextAlign("right").run()}><AlignRight width={14} height={14} strokeWidth={1.5} /></ToolBtn>
-        <span className="mx-1 h-4 w-px bg-[var(--border-hairline)]" />
-        <ToolBtn title="Маркированный список" active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List width={14} height={14} strokeWidth={1.5} /></ToolBtn>
-        <ToolBtn title="Нумерованный список" active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}><NumberedListLeft width={14} height={14} strokeWidth={1.5} /></ToolBtn>
-        <ToolBtn title="Вставить таблицу" onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table width={14} height={14} strokeWidth={1.5} /></ToolBtn>
-        <span className="mx-1 h-4 w-px bg-[var(--border-hairline)]" />
-        <ToolBtn title="Юридические блоки (/)" active={slashOpen} onClick={onToggleSlash}>
-          <Slash width={14} height={14} strokeWidth={1.5} />
-          <span>Блоки</span>
-        </ToolBtn>
+        <RibbonBtn title="Отменить (Ctrl+Z)" disabled={!editor.can().undo()} onClick={() => editor.chain().focus().undo().run()}><Undo width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="Повторить (Ctrl+Y)" disabled={!editor.can().redo()} onClick={() => editor.chain().focus().redo().run()}><Redo width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="Вырезать (Ctrl+X)" onClick={() => void handleClipboard("cut")}><Cut width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="Копировать (Ctrl+C)" onClick={() => void handleClipboard("copy")}><Copy width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="Вставить (Ctrl+V)" onClick={() => void handleClipboard("paste")}><PasteClipboard width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="Очистить форматирование" onClick={() => editor.chain().focus().unsetAllMarks().clearNodes().run()}><Erase width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+
+        <RibbonSep />
+        <FontPicker
+          value={activeFont}
+          onSelect={(f) => {
+            if (editor.state.selection.empty) onChangeSheetFont(f);
+            editor.chain().focus().setFontFamily(f).run();
+          }}
+        />
         <select
-          aria-label="Шрифт документа"
-          value={sheetFont}
-          onChange={(e) => onChangeSheetFont(e.target.value as SheetFont)}
-          className="ml-1 h-7 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1.5 text-[12px] text-[var(--text-secondary)]"
+          aria-label="Размер шрифта"
+          value={fontSize}
+          onChange={(e) => applyFontSize(editor, `${e.target.value}pt`)}
+          className="tabular-nums h-7 w-[54px] cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-1 text-[12px] text-[var(--text-primary)]"
         >
-          <option value="times">Times New Roman</option>
-          <option value="serif">PT Serif</option>
-          <option value="sans">Golos Text</option>
+          {FONT_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
-        {slashOpen && <SlashClausesMenu onSelect={onInsertSlashBlock} onClose={onToggleSlash} />}
+        <RibbonBtn title="Увеличить размер шрифта" onClick={() => stepSize(1)}><span className="text-[12px]">A↑</span></RibbonBtn>
+        <RibbonBtn title="Уменьшить размер шрифта" onClick={() => stepSize(-1)}><span className="text-[11px]">A↓</span></RibbonBtn>
+
+        <RibbonSep />
+        <RibbonBtn title="Жирный (Ctrl+B)" active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}><Bold width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="Курсив (Ctrl+I)" active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="Подчёркнутый (Ctrl+U)" active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}><Underline width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="Зачёркнутый" active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <EditorColorMenu editor={editor} />
+
+        <RibbonSep />
+        <RibbonBtn title="По левому краю" active={editor.isActive({ textAlign: "left" })} onClick={() => editor.chain().focus().setTextAlign("left").run()}><AlignLeft width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="По центру" active={editor.isActive({ textAlign: "center" })} onClick={() => editor.chain().focus().setTextAlign("center").run()}><AlignCenter width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="По правому краю" active={editor.isActive({ textAlign: "right" })} onClick={() => editor.chain().focus().setTextAlign("right").run()}><AlignRight width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="По ширине (стандарт судов РФ)" active={editor.isActive({ textAlign: "justify" })} onClick={() => editor.chain().focus().setTextAlign("justify").run()}><AlignJustify width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="Маркированный список" active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
+        <RibbonBtn title="Нумерованный список" active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}><NumberedListLeft width={14} height={14} strokeWidth={1.5} /></RibbonBtn>
       </div>
 
-      <div className="relative flex flex-wrap items-center gap-1">
-        <ToolBtn title="Пошлина и 395" active={calcOpen} onClick={onToggleCalc}>
-          <Calculator width={14} height={14} strokeWidth={1.5} />
-          <span>Пошлина и 395</span>
-        </ToolBtn>
-        <ToolBtn title="Импорт .docx" onClick={onImportDocx}>
-          <Upload width={14} height={14} strokeWidth={1.5} />
-          <span>Импорт .docx</span>
-        </ToolBtn>
-        <ToolBtn title="Экспорт .docx" onClick={onExportDocx}>
-          <Download width={14} height={14} strokeWidth={1.5} />
-          <span>Экспорт .docx</span>
-        </ToolBtn>
-        <ToolBtn title="Печать / PDF" onClick={onPrint}>
-          <Printer width={14} height={14} strokeWidth={1.5} />
-          <span>Печать / PDF</span>
-        </ToolBtn>
-        {calcOpen && (
-          <CalculatorPopover onClose={onToggleCalc} onInsertDuty={onInsertDuty} onInsertPenaltyTable={onInsertPenaltyTable} />
-        )}
+      <div className="relative flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-1">
+        <div className="relative flex flex-wrap items-center gap-1">
+          <select
+            aria-label="Стиль абзаца"
+            value={currentStyleValue(editor)}
+            onChange={(e) => applyParagraphStyle(editor, e.target.value)}
+            className="h-7 cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2 text-[12px] text-[var(--text-primary)]"
+          >
+            <option value="p">Обычный текст</option>
+            <option value="h1">Заголовок 1</option>
+            <option value="h2">Заголовок 2</option>
+            <option value="h3">Заголовок 3</option>
+            <option value="quote">Цитата</option>
+          </select>
+          <RibbonBtn title="Вставить таблицу 3×3" onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table width={14} height={14} strokeWidth={1.5} /><span>Таблица</span></RibbonBtn>
+          {editor.isActive("table") && (
+            <>
+              <RibbonBtn title="Добавить строку" onClick={() => editor.chain().focus().addRowAfter().run()}>+Строка</RibbonBtn>
+              <RibbonBtn title="Добавить столбец" onClick={() => editor.chain().focus().addColumnAfter().run()}>+Столбец</RibbonBtn>
+              <RibbonBtn title="Удалить таблицу" onClick={() => editor.chain().focus().deleteTable().run()}>×Табл</RibbonBtn>
+            </>
+          )}
+          <RibbonBtn title="Юридические блоки (/)" active={slashOpen} onClick={onToggleSlash}><Slash width={14} height={14} strokeWidth={1.5} /><span>Блоки</span></RibbonBtn>
+          <RibbonBtn title="Калькулятор госпошлины и ст. 395 ГК" active={calcOpen} onClick={onToggleCalc}><Calculator width={14} height={14} strokeWidth={1.5} /><span>Пошлина и 395</span></RibbonBtn>
+          <RibbonBtn title="Найти и заменить (Ctrl+F)" active={findOpen} onClick={onToggleFind}><Search width={14} height={14} strokeWidth={1.5} /><span>Найти</span></RibbonBtn>
+          {slashOpen && <SlashClausesMenu onSelect={onInsertSlashBlock} onClose={onToggleSlash} />}
+          {calcOpen && <CalculatorPopover onClose={onToggleCalc} onInsertDuty={onInsertDuty} onInsertPenaltyTable={onInsertPenaltyTable} />}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1">
+          <RibbonBtn title="Импорт .docx" onClick={onImportDocx}><Upload width={14} height={14} strokeWidth={1.5} /><span>Импорт</span></RibbonBtn>
+          <RibbonBtn title="Экспорт в Word (.docx)" onClick={onExportDocx}><Download width={14} height={14} strokeWidth={1.5} /><span>.docx</span></RibbonBtn>
+          <RibbonBtn title="Печать / PDF" onClick={onPrint}><Printer width={14} height={14} strokeWidth={1.5} /><span>Печать</span></RibbonBtn>
+          <RibbonSep />
+          <button
+            type="button"
+            onClick={onToggleDocAi}
+            aria-pressed={docAiOpen}
+            className={[
+              "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border px-2.5 text-[12px] font-medium",
+              docAiOpen
+                ? "border-[var(--text-primary)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)]"
+                : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
+            ].join(" ")}
+          >
+            <ChatBubbleEmpty width={14} height={14} strokeWidth={1.5} />
+            <span>ИИ по документу</span>
+          </button>
+        </div>
       </div>
     </div>
   );

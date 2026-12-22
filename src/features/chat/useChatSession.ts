@@ -24,6 +24,7 @@ export function useChatSession() {
   const [attachedFiles, setAttachedFiles] = useState<ClientFileRecord[]>([]);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [sources, setSources] = useState<ChatSourcesState>({ codes: true, practice: true, files: true });
+  const [deepResearch, setDeepResearch] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [streamingText, setStreamingText] = useState("");
   const [streamingTools, setStreamingTools] = useState<ToolTraceItem[]>([]);
@@ -106,6 +107,7 @@ export function useChatSession() {
           client_id: selectedClientId,
           attached_file_ids: sources.files ? attachedFiles.map((f) => f.id) : [],
           active_doc_id: threadDocId,
+          deep_research: deepResearch,
         },
       });
       if (requestGenRef.current !== gen) return;
@@ -138,6 +140,7 @@ export function useChatSession() {
     prompt, setPrompt, messages, clients, selectedClientId, setSelectedClientId,
     attachedFiles, removeFile: (id: string) => setAttachedFiles((p) => p.filter((f) => f.id !== id)),
     errorText, sources, toggleSource: (k: keyof ChatSourcesState) => setSources((p) => ({ ...p, [k]: !p[k] })),
+    deepResearch, setDeepResearch, toggleDeepResearch: () => setDeepResearch((v) => !v),
     isSending, streamingText, streamingTools, handleAttachFile, handleSend, handleNewChat,
   };
 }

@@ -35,11 +35,21 @@ export function ChatView() {
       attachError={session.errorText}
       sources={session.sources}
       onToggleSource={session.toggleSource}
+      deepResearch={session.deepResearch}
+      onToggleDeepResearch={session.toggleDeepResearch}
     />
   );
 
   if (session.messages.length === 0 && !session.isSending) {
-    return <ChatEmptyState composer={composer} onSelectPrompt={session.setPrompt} />;
+    return (
+      <ChatEmptyState
+        composer={composer}
+        onSelectPrompt={(text, deep) => {
+          if (deep) session.setDeepResearch(true);
+          session.setPrompt(deep ? "Глубокое исследование: " : text);
+        }}
+      />
+    );
   }
 
   return (

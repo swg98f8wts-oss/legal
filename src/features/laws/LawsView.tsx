@@ -9,6 +9,7 @@ import type { ArticleDetail, ArticleSummary, CodeRecord, LawSearchItem } from "@
 
 export function LawsView() {
   const openPracticeForArticle = useAppStore((s) => s.openPracticeForArticle);
+  const corpusVersion = useAppStore((s) => s.corpusVersion);
   const [tab, setTab] = useState<"codes" | "pravo">("codes");
   const [codes, setCodes] = useState<CodeRecord[]>([]);
   const [selectedCodeId, setSelectedCodeId] = useState<string | null>(null);
@@ -25,7 +26,7 @@ export function LawsView() {
     setCodes(list);
   }, []);
 
-  useEffect(() => { void loadCodes().catch(() => {}); }, [loadCodes]);
+  useEffect(() => { void loadCodes().catch(() => {}); }, [loadCodes, corpusVersion]);
 
   const loadArticle = useCallback(async (codeId: string, articleNum: string) => {
     setSelectedKey(`${codeId}:${articleNum}`);
@@ -62,7 +63,7 @@ export function LawsView() {
       }
     }, trimmed ? 150 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [query, selectedCodeId, loadArticle]);
+  }, [query, selectedCodeId, corpusVersion, loadArticle]);
 
   const codeTitleById = useMemo(() => new Map(codes.map((c) => [c.id, c.title])), [codes]);
   const totalArticles = useMemo(() => codes.reduce((sum, c) => sum + c.article_count, 0), [codes]);

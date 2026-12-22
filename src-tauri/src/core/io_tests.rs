@@ -104,9 +104,12 @@ fn test_pravo_json_deserialization_and_timeout_config() {
     assert_eq!(cfg.connect_timeout, Duration::from_secs(10));
     assert_eq!(cfg.timeout, Duration::from_secs(20));
 
-    let fixture = r#"{"items":[{"eoNumber":"0001202501150001","complexName":"ФЗ от 15.01.2025 № 1-ФЗ","publishDateShort":"15.01.2025","authorityName":"Президент РФ","blockCode":"federal_laws","summary":"Изменения по государственной пошлине"}]}"#;
+    let fixture = r#"{"items":[{"eoNumber":"0001202612220004","publishDateShort":"2026-12-22T00:00:00","complexName":"Указ Президента РФ от 22.12.2026 № 981","name":"О государственной пошлине","title":"Указ Президента РФ<br /> № 981","summary":"Изменения по государственной пошлине"}]}"#;
     let items = parse_pravo_response(fixture).expect("parse pravo");
     assert_eq!(items.len(), 1);
+    assert_eq!(items[0].publish_date, "2026-12-22");
+    assert!(!items[0].title.contains("<br"));
+    assert!(crate::commands::system::collect_system_fonts().iter().any(|f| f == "Times New Roman"));
 
     let db = Database::open_in_memory().expect("db");
     assert_eq!(upsert_pravo_publications(&db, &items).expect("upsert").inserted_or_updated, 1);

@@ -3,6 +3,7 @@ pub mod crm;
 pub mod documents;
 pub mod laws;
 pub mod settings;
+pub mod system;
 pub mod templates;
 
 use std::path::PathBuf;

@@ -1,7 +1,7 @@
 import type { ComponentType, SVGProps } from "react";
 import {
-  Book, Group, Journal, Page, Search, Settings,
-  SidebarCollapse, SidebarExpand, Spark,
+  Book, ChatBubbleEmpty, Group, Journal, Page, Search, Settings,
+  SidebarCollapse, SidebarExpand,
 } from "iconoir-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { SidebarRecents } from "@/components/layout/SidebarRecents";
@@ -14,7 +14,7 @@ interface NavItem {
 }
 
 const PRIMARY_NAV: NavItem[] = [
-  { route: "chat", label: "Ассистент", Icon: Spark },
+  { route: "chat", label: "Ассистент", Icon: ChatBubbleEmpty },
   { route: "documents", label: "Документы", Icon: Page },
   { route: "laws", label: "Законы", Icon: Book },
   { route: "practice", label: "Практика", Icon: Journal },
@@ -31,43 +31,46 @@ export function Sidebar() {
     <aside
       data-testid="app-sidebar"
       style={{ width: sidebarCollapsed ? "56px" : "240px" }}
-      className="flex h-full shrink-0 flex-col overflow-hidden border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] transition-[width] duration-[var(--duration-normal)] ease-[var(--ease-harvey)]"
+      className="no-print flex h-full shrink-0 flex-col overflow-hidden border-r border-[var(--border-hairline)] bg-[var(--bg-surface)] transition-[width] duration-[var(--duration-normal)] ease-[var(--ease-harvey)]"
     >
-      <div className="flex h-12 shrink-0 items-center justify-between px-3">
-        <button
-          type="button"
-          onClick={() => setRoute("chat")}
-          className="flex min-w-0 items-center rounded-[4px] py-1 focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] cursor-pointer"
-          aria-label="Legal — Главная"
-        >
-          <BrandLogo size={20} showWordmark={!sidebarCollapsed} />
-        </button>
-        {!sidebarCollapsed && (
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            title="Свернуть боковую панель (Ctrl+B)"
-            aria-label="Свернуть боковую панель"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors duration-[var(--duration-fast)] cursor-pointer"
-          >
-            <SidebarCollapse width={16} height={16} strokeWidth={1.5} />
-          </button>
-        )}
-      </div>
-
-      {sidebarCollapsed && (
-        <div className="flex justify-center pb-1">
+      <div
+        className={[
+          "flex h-12 shrink-0 items-center",
+          sidebarCollapsed ? "justify-center px-2" : "justify-between px-3",
+        ].join(" ")}
+      >
+        {sidebarCollapsed ? (
           <button
             type="button"
             onClick={toggleSidebar}
             title="Развернуть боковую панель (Ctrl+B)"
             aria-label="Развернуть боковую панель"
-            className="flex h-8 w-8 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors duration-[var(--duration-fast)] cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <SidebarExpand width={16} height={16} strokeWidth={1.5} />
+            <SidebarExpand width={17} height={17} strokeWidth={1.5} />
           </button>
-        </div>
-      )}
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setRoute("chat")}
+              className="flex min-w-0 items-center rounded-[4px] py-1 focus-visible:outline-1 focus-visible:outline-[var(--text-primary)] cursor-pointer"
+              aria-label="Legal — Главная"
+            >
+              <BrandLogo size={28} showWordmark />
+            </button>
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              title="Свернуть боковую панель (Ctrl+B)"
+              aria-label="Свернуть боковую панель"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <SidebarCollapse width={16} height={16} strokeWidth={1.5} />
+            </button>
+          </>
+        )}
+      </div>
 
       <div className="px-2 pb-2">
         <button
@@ -76,7 +79,7 @@ export function Sidebar() {
           title="Поиск (Ctrl+K)"
           aria-label="Поиск"
           className={[
-            "flex h-8 w-full items-center rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[13px] font-normal text-[var(--text-muted)] hover:border-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors duration-[var(--duration-fast)] cursor-pointer",
+            "flex h-8 w-full items-center rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[13px] font-normal text-[var(--text-muted)] hover:border-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer",
             sidebarCollapsed ? "justify-center px-0" : "justify-between px-2.5",
           ].join(" ")}
         >
@@ -104,7 +107,7 @@ export function Sidebar() {
               aria-label={label}
               aria-current={active ? "page" : undefined}
               className={[
-                "flex h-8 w-full items-center rounded-[4px] text-[14px] leading-none transition-colors duration-[var(--duration-fast)] cursor-pointer",
+                "flex h-8 w-full items-center rounded-[4px] text-[14px] leading-none cursor-pointer",
                 sidebarCollapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
                 active
                   ? "bg-[var(--bg-hover)] font-medium text-[var(--text-primary)]"
@@ -132,7 +135,7 @@ export function Sidebar() {
           aria-label="Настройки"
           aria-current={activeRoute === "settings" ? "page" : undefined}
           className={[
-            "flex h-8 w-full items-center rounded-[4px] text-[14px] leading-none transition-colors duration-[var(--duration-fast)] cursor-pointer",
+            "flex h-8 w-full items-center rounded-[4px] text-[14px] leading-none cursor-pointer",
             sidebarCollapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
             activeRoute === "settings"
               ? "bg-[var(--bg-hover)] font-medium text-[var(--text-primary)]"

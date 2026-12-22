@@ -100,7 +100,7 @@ fn test_local_agent_claim_draft_and_contract_review() {
     ).expect("write contract");
 
     let saved = save_client_file(&db, &tmp_dir.join("store"), Some("client-demo-alfa"), &src_file).expect("save file");
-    let ctx = ChatContext { client_id: Some("client-demo-alfa".into()), attached_file_ids: vec![saved.id], active_doc_id: None };
+    let ctx = ChatContext { client_id: Some("client-demo-alfa".into()), attached_file_ids: vec![saved.id], active_doc_id: None, ..ChatContext::default() };
     let review = run_local_agent(&db, Some(&turn.thread_id), "Проверить договор", &ctx).expect("review");
     assert!(review.content.contains("п. 3.2") && review.content.contains("333") && review.content.contains("АПК РФ"));
     let _ = std::fs::remove_dir_all(&tmp_dir);

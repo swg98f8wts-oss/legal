@@ -1,12 +1,15 @@
-/* TipTap A4 Editor prose, RF legal citations & print layout */
+/* TipTap A4 Editor prose, paper theme, template chips, RF citations & print */
 
 .legal-citation {
   text-decoration: underline dotted var(--text-muted);
   text-underline-offset: 3px;
   border-radius: 4px;
-  transition:
-    background-color var(--duration-fast) var(--ease-harvey),
+  transition: background-color var(--duration-fast) var(--ease-harvey),
     text-decoration-color var(--duration-fast) var(--ease-harvey);
+}
+
+.legal-citation:hover {
+  background-color: rgba(143, 139, 133, 0.14);
 }
 
 .ctrl-held .legal-citation {
@@ -18,103 +21,92 @@
   background-color: var(--highlight-clause);
 }
 
+.template-var-chip {
+  background-color: rgba(180, 145, 85, 0.16);
+  border: 1px dashed rgba(143, 120, 80, 0.55);
+  border-radius: 4px;
+  padding: 0 3px;
+}
+
+.tiptap-a4.paper-white {
+  --paper-bg: #FFFFFF;
+  --paper-fg: #0F0E0D;
+  --paper-muted: #6B6760;
+  --paper-surface: #F4F3F1;
+  --paper-border: #D5D3CE;
+  background-color: #FFFFFF;
+  color: #0F0E0D;
+  border-color: #D5D3CE;
+  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.22);
+}
+
+:root[data-theme="light"] .tiptap-a4.paper-white {
+  box-shadow: 0 2px 14px rgba(15, 14, 13, 0.07);
+}
+
+.tiptap-a4.paper-dark {
+  --paper-bg: var(--bg-elevated);
+  --paper-fg: var(--text-primary);
+  --paper-muted: var(--text-muted);
+  --paper-surface: var(--bg-surface);
+  --paper-border: var(--border-hairline);
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-hairline);
+}
+
 .tiptap-a4 .ProseMirror {
   outline: none;
   min-height: 920px;
   font-size: 12pt;
   line-height: 1.5;
-  color: var(--text-primary);
+  color: var(--paper-fg, var(--text-primary));
+  caret-color: var(--paper-fg, var(--text-primary));
 }
 
-.tiptap-a4 .ProseMirror p {
-  margin: 0 0 8pt 0;
+.tiptap-a4 .ProseMirror p { margin: 0 0 8pt 0; }
+.tiptap-a4 .ProseMirror h1 { font-family: inherit; font-size: 15pt; font-weight: 700; margin: 14pt 0 8pt 0; }
+.tiptap-a4 .ProseMirror h2 { font-family: inherit; font-size: 13pt; font-weight: 700; margin: 12pt 0 6pt 0; }
+.tiptap-a4 .ProseMirror h3 { font-family: inherit; font-size: 12pt; font-weight: 700; margin: 10pt 0 4pt 0; }
+.tiptap-a4 .ProseMirror blockquote {
+  border-left: 2px solid var(--paper-border, var(--border-hairline));
+  padding-left: 12pt;
+  margin: 8pt 0;
+  color: var(--paper-muted, var(--text-secondary));
 }
-
-.tiptap-a4 .ProseMirror h1 {
-  font-family: inherit;
-  font-size: 15pt;
-  font-weight: 700;
-  margin: 14pt 0 8pt 0;
-}
-
-.tiptap-a4 .ProseMirror h2 {
-  font-family: inherit;
-  font-size: 13pt;
-  font-weight: 700;
-  margin: 12pt 0 6pt 0;
-}
-
-.tiptap-a4 .ProseMirror strong,
-.tiptap-a4 .ProseMirror b {
-  font-weight: 700;
-}
-
-.tiptap-a4 .ProseMirror ul {
-  list-style: disc;
-  padding-left: 20pt;
-  margin: 0 0 8pt 0;
-}
-
-.tiptap-a4 .ProseMirror ol {
-  list-style: decimal;
-  padding-left: 20pt;
-  margin: 0 0 8pt 0;
-}
-
-.tiptap-a4 .ProseMirror table {
-  border-collapse: collapse;
-  width: 100%;
-  margin: 10pt 0;
-  font-size: 10.5pt;
-}
-
-.tiptap-a4 .ProseMirror th,
-.tiptap-a4 .ProseMirror td {
-  border: 1px solid var(--border-hairline);
+.tiptap-a4 .ProseMirror strong, .tiptap-a4 .ProseMirror b { font-weight: 700; }
+.tiptap-a4 .ProseMirror ul { list-style: disc; padding-left: 20pt; margin: 0 0 8pt 0; }
+.tiptap-a4 .ProseMirror ol { list-style: decimal; padding-left: 20pt; margin: 0 0 8pt 0; }
+.tiptap-a4 .ProseMirror table { border-collapse: collapse; width: 100%; margin: 10pt 0; font-size: 10.5pt; }
+.tiptap-a4 .ProseMirror th, .tiptap-a4 .ProseMirror td {
+  border: 1px solid var(--paper-border, var(--border-hairline));
   padding: 5pt 7pt;
   vertical-align: top;
 }
+.tiptap-a4 .ProseMirror th { background-color: var(--paper-surface, var(--bg-surface)); font-weight: 700; }
 
-.tiptap-a4 .ProseMirror th {
-  background-color: var(--bg-surface);
-  font-weight: 700;
-}
-
-@page {
-  size: A4;
-  margin: 20mm 15mm 20mm 30mm;
-}
+@page { size: A4; margin: 20mm 15mm 20mm 30mm; }
 
 @media print {
-  aside,
-  .no-print {
-    display: none !important;
-  }
-
-  html,
-  body,
-  #root,
-  main,
-  .print-flow {
+  aside, .no-print { display: none !important; }
+  html, body, #root, main, .print-flow {
     height: auto !important;
     overflow: visible !important;
     background: #FFFFFF !important;
   }
-
   .tiptap-a4 {
-    --text-primary: #0F0E0D;
-    --text-secondary: #33312C;
-    --bg-surface: #F2F1F0;
-    --border-hairline: #CCCAC6;
+    --paper-fg: #0F0E0D;
+    --paper-surface: #F2F1F0;
+    --paper-border: #CCCAC6;
     max-width: none !important;
     margin: 0 !important;
     padding: 0 !important;
     border: none !important;
+    box-shadow: none !important;
     background: #FFFFFF !important;
     color: #0F0E0D !important;
+    transform: none !important;
   }
-
-  .tiptap-a4 .ProseMirror {
-    color: #0F0E0D !important;
-  }
+  .tiptap-a4 .ProseMirror { color: #0F0E0D !important; }
+  .template-var-chip { background: transparent !important; border: none !important; padding: 0 !important; }
 }

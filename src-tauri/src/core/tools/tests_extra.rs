@@ -113,3 +113,22 @@ async fn test_openai_first_turn_error_creates_no_orphan_thread() {
     assert!(matches!(err, AppError::Network(_)));
     assert!(list_chat_threads(&db, None).expect("threads").is_empty(), "must not leave orphan empty thread");
 }
+
+#[test]
+fn test_deep_research_and_document_qa() {
+    let db = seeded_db();
+    let deep_ctx = ChatContext { deep_research: true, ..ChatContext::default() };
+    let deep = run_local_agent(&db, None, "Неустойка по ст. 330 и 395 ГК РФ", &deep_ctx).expect("deep");
+    assert!(deep.content.contains("Глубокое правовое исследование"));
+    assert!(deep.tool_calls.iter().any(|t| t.name == "search_laws"));
+    assert!(deep.tool_calls.iter().any(|t| t.name == "search_practice"));
+
+    let doc_ctx = ChatContext {
+        document_text: Some("ДОГОВОР ПОСТАВКИ. Покупатель {{client.name}}. Применяется ст. 395 ГК РФ.".into()),
+        selected_text: Some("ст. 395 ГК РФ".into()),
+        ..ChatContext::default()
+    };
+    let qa = run_local_agent(&db, None, "Проверь риски в документе", &doc_ctx).expect("doc qa");
+    assert!(qa.content.contains("{{...}}") && qa.content.contains("395"));
+    assert!(qa.tool_calls.iter().any(|t| t.name == "check_citations"));
+}

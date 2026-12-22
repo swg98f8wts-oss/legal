@@ -14,6 +14,8 @@ import type {
 const DEFAULT_SETTINGS: AppSettings = {
   theme: "light",
   reduced_motion: false,
+  ui_scale: 1.1,
+  editor_paper_dark: false,
   ai: { mode: "local_demo", base_url: "https://api.openai.com/v1", api_key: "", model: "gpt-4o-mini" },
   lawyer: { full_name: "", status: "", firm_name: "", phone: "", email: "", address: "" },
   practice_provider: { mode: "local_sqlite", base_url: "", bearer_token: "" },
@@ -114,13 +116,23 @@ export const ipc = {
   onChatStream: (handler: (payload: StreamEventPayload) => void): Promise<UnlistenFn> =>
     listenEvent<StreamEventPayload>("chat:stream", handler),
 
-  // Settings (3 commands)
+  // Settings & System (6 commands + corpus event)
   getSettings: () =>
     invokeCommand<AppSettings>("get_settings", {}, () => DEFAULT_SETTINGS),
   saveSettings: (settings: AppSettings) =>
     invokeCommand<AppSettings>("save_settings", { settings }),
   testAiConnection: (config: AiConfig) =>
     invokeCommand<string>("test_ai_connection", { config }),
+  listSystemFonts: () =>
+    invokeCommand<string[]>("list_system_fonts", {}, () => [
+      "Times New Roman", "Arial", "Calibri", "Cambria", "Georgia", "PT Serif", "Golos Text", "Courier New",
+    ]),
+  setUiZoom: (scale: number) =>
+    invokeCommand<number>("set_ui_zoom", { scale }, () => scale),
+  setWindowTheme: (theme: string) =>
+    invokeCommand<void>("set_window_theme", { theme }, () => undefined),
+  onCorpusReady: (handler: (loadedCount: number) => void): Promise<UnlistenFn> =>
+    listenEvent<number>("corpus:ready", handler),
 };
 
 export { IpcError, isTauriRuntime } from "./ipc-core";

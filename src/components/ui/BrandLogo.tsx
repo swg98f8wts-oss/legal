@@ -7,13 +7,13 @@ export interface BrandLogoProps {
 }
 
 export function BrandLogo({
-  size = 24,
+  size = 28,
   showWordmark = true,
   className = "",
 }: BrandLogoProps) {
   return (
     <span
-      className={`inline-flex items-center gap-2 select-none ${className}`.trim()}
+      className={`inline-flex items-center gap-2.5 select-none ${className}`.trim()}
     >
       <img
         src={logoSrc}
@@ -25,7 +25,7 @@ export function BrandLogo({
       />
       {showWordmark && (
         <span
-          className="text-[20px] leading-none font-normal tracking-[-0.012em]"
+          className="text-[21px] leading-none font-normal tracking-[-0.012em]"
           style={{
             fontFamily: "var(--font-display)",
             color: "var(--text-primary)",

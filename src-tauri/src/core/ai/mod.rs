@@ -1,5 +1,6 @@
 pub mod history;
 pub mod local_agent;
+pub mod local_deep;
 pub mod local_review;
 pub mod openai_sse;
 pub mod sse_parser;
@@ -23,6 +24,12 @@ pub struct ChatContext {
     #[serde(default)]
     pub attached_file_ids: Vec<String>,
     pub active_doc_id: Option<String>,
+    #[serde(default)]
+    pub deep_research: bool,
+    #[serde(default)]
+    pub document_text: Option<String>,
+    #[serde(default)]
+    pub selected_text: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -94,6 +101,17 @@ pub fn build_context_note(db: &Database, ctx: &ChatContext) -> Option<String> {
             {
                 parts.push(format!("Активный открытый документ (doc_id={doc_id}, тип={doc_type}): «{title}»."));
             }
+        }
+        if let Some(sel) = ctx.selected_text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let snip: String = sel.chars().take(1500).collect();
+            parts.push(format!("Выделенный фрагмент документа:\n{snip}"));
+        }
+        if let Some(body) = ctx.document_text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let snip: String = body.chars().take(4000).collect();
+            parts.push(format!("Текущий текст открытого документа:\n{snip}"));
+        }
+        if ctx.deep_research {
+            parts.push("Режим: Глубокое правовое исследование. Обязательно проверь релевантные статьи кодексов РФ, судебную практику Пленумов ВС РФ и сформируй структурированное правовое заключение.".to_string());
         }
         for fid in ctx.attached_file_ids.iter().take(4) {
             if let Ok(Some((fname, text))) = conn

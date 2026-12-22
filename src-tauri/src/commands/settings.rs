@@ -42,11 +42,19 @@ impl Default for PracticeProviderConfig {
     }
 }
 
+fn default_ui_scale() -> f64 {
+    1.10
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     pub theme: String,
     #[serde(default)]
     pub reduced_motion: bool,
+    #[serde(default = "default_ui_scale")]
+    pub ui_scale: f64,
+    #[serde(default)]
+    pub editor_paper_dark: bool,
     pub ai: AiConfig,
     pub lawyer: LawyerProfile,
     pub practice_provider: PracticeProviderConfig,
@@ -57,6 +65,8 @@ impl Default for AppSettings {
         Self {
             theme: "light".to_string(),
             reduced_motion: false,
+            ui_scale: default_ui_scale(),
+            editor_paper_dark: false,
             ai: AiConfig::default(),
             lawyer: LawyerProfile::default(),
             practice_provider: PracticeProviderConfig::default(),
@@ -96,6 +106,12 @@ pub fn load_app_settings(db: &Database) -> Result<AppSettings, AppError> {
     if let Some(rm) = read_setting::<bool>(db, "reduced_motion")? {
         cfg.reduced_motion = rm;
     }
+    if let Some(scale) = read_setting::<f64>(db, "ui_scale")? {
+        cfg.ui_scale = scale.clamp(0.80, 1.50);
+    }
+    if let Some(paper_dark) = read_setting::<bool>(db, "editor_paper_dark")? {
+        cfg.editor_paper_dark = paper_dark;
+    }
     if let Some(ai) = read_setting::<AiConfig>(db, "ai")? {
         cfg.ai = ai;
     }
@@ -117,6 +133,8 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, AppError>
 pub fn save_settings(state: State<'_, AppState>, settings: AppSettings) -> Result<AppSettings, AppError> {
     write_setting(&state.db, "theme", &settings.theme)?;
     write_setting(&state.db, "reduced_motion", &settings.reduced_motion)?;
+    write_setting(&state.db, "ui_scale", &settings.ui_scale.clamp(0.80, 1.50))?;
+    write_setting(&state.db, "editor_paper_dark", &settings.editor_paper_dark)?;
     write_setting(&state.db, "ai", &settings.ai)?;
     write_setting(&state.db, "lawyer", &settings.lawyer)?;
     write_setting(&state.db, "practice_provider", &settings.practice_provider)?;

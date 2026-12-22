@@ -135,3 +135,15 @@ fn test_seed_is_idempotent() {
     assert_eq!(count("court_cases"), count("court_cases_fts"));
     assert_eq!(count("clients"), 2);
 }
+
+#[test]
+fn test_full_rf_corpus_loads_all_12_codes() {
+    let db = Database::open_in_memory().expect("db");
+    seed_if_empty(&db).expect("seed");
+    let loaded = crate::db::seed::full_corpus::ensure_full_rf_corpus(&db).expect("full corpus");
+    assert!(loaded >= 6000, "expected >= 6000 articles, got {loaded}");
+    let gk_count: i64 = db
+        .with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM articles WHERE code_id = 'GK_RF'", [], |r| r.get(0))?))
+        .expect("gk count");
+    assert!(gk_count >= 1500, "expected full GK RF >= 1500 articles, got {gk_count}");
+}

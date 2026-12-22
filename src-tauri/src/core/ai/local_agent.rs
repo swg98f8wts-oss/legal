@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 
 use crate::core::ai::history::{ensure_thread, save_chat_message};
+use crate::core::ai::local_deep::{run_deep_research, run_document_qa};
 use crate::core::ai::local_review::run_contract_review;
 use crate::core::ai::{AssistantTurn, ChatContext, ToolTraceItem};
 use crate::core::citations::parse_citations;
@@ -101,7 +102,11 @@ pub fn run_local_agent(db: &Database, thread_id: Option<&str>, prompt: &str, ctx
     let low = prompt.to_lowercase();
     let (mut traces, mut linked_doc_id, mut rollback_version_id) = (Vec::new(), None, None);
 
-    let reply = if (low.contains("провер") || low.contains("риск") || low.contains("аудит"))
+    let reply = if ctx.document_text.as_deref().is_some_and(|s| !s.trim().is_empty()) || ctx.selected_text.as_deref().is_some_and(|s| !s.trim().is_empty()) {
+        run_document_qa(db, prompt, ctx, &mut traces)
+    } else if ctx.deep_research || low.contains("глубокое исследование") || low.contains("глубок") {
+        run_deep_research(db, prompt, ctx, &mut traces)
+    } else if (low.contains("провер") || low.contains("риск") || low.contains("аудит"))
         && (low.contains("договор") || !ctx.attached_file_ids.is_empty())
     {
         run_contract_review(db, prompt, ctx, &mut traces)?

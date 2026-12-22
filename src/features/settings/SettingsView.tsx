@@ -1,28 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { SettingsAiSection } from "@/features/settings/SettingsAiSection";
+import { SettingsAppearanceSection } from "@/features/settings/SettingsAppearanceSection";
 import { SettingsLawyerSection } from "@/features/settings/SettingsLawyerSection";
 import { SettingsLegalDbSection } from "@/features/settings/SettingsLegalDbSection";
 import { ipc } from "@/lib/ipc";
 import type { ThemeMode } from "@/lib/theme";
-import { useThemeStore } from "@/store/useThemeStore";
+import { DEFAULT_UI_SCALE, useThemeStore } from "@/store/useThemeStore";
+import { toast } from "@/store/useToastStore";
 import type { AppSettings } from "@/types/legal";
-
-const THEME_OPTIONS: Array<{ value: ThemeMode; label: string }> = [
-  { value: "light", label: "Светлая" },
-  { value: "dark", label: "Тёмная" },
-  { value: "system", label: "Как в системе" },
-];
 
 const INITIAL_SETTINGS: AppSettings = {
   theme: "light",
   reduced_motion: false,
+  ui_scale: DEFAULT_UI_SCALE,
+  editor_paper_dark: false,
   ai: { mode: "local_demo", base_url: "https://api.openai.com/v1", api_key: "", model: "gpt-4o-mini" },
   lawyer: { full_name: "", status: "", firm_name: "", phone: "", email: "", address: "" },
   practice_provider: { mode: "local_sqlite", base_url: "", bearer_token: "" },
 };
 
 export function SettingsView() {
-  const { theme, reducedMotion, setTheme, setReducedMotion, hydrateFromSettings } = useThemeStore();
+  const {
+    theme, reducedMotion, uiScale, editorPaperDark,
+    setTheme, setReducedMotion, setUiScale, setEditorPaperDark, hydrateFromSettings,
+  } = useThemeStore();
   const [settings, setSettings] = useState<AppSettings>(INITIAL_SETTINGS);
   const settingsRef = useRef<AppSettings>(INITIAL_SETTINGS);
   const [codeCount, setCodeCount] = useState(12);
@@ -38,7 +39,7 @@ export function SettingsView() {
   useEffect(() => {
     void ipc.getSettings().then((loaded) => {
       updateSettings(loaded);
-      hydrateFromSettings(loaded.theme, loaded.reduced_motion);
+      hydrateFromSettings(loaded.theme, loaded.reduced_motion, loaded.ui_scale, loaded.editor_paper_dark);
     }).catch(() => {});
     if (typeof ipc.listCodes === "function") {
       void ipc.listCodes().then((list) => { if (list.length > 0) setCodeCount(list.length); }).catch(() => {});
@@ -52,6 +53,7 @@ export function SettingsView() {
       await ipc.saveSettings(next);
       if (showNotice) {
         setSavedNotice("Настройки сохранены");
+        toast("Настройки сохранены");
         window.setTimeout(() => setSavedNotice(null), 1800);
       }
     } catch (err) {
@@ -68,6 +70,22 @@ export function SettingsView() {
     setTheme(mode);
     const next = { ...settingsRef.current, theme: mode };
     updateSettings(next);
+    void persist(next, false);
+  }
+
+  function handleUiScaleChange(scale: number) {
+    setUiScale(scale, false);
+    const next = { ...settingsRef.current, ui_scale: scale };
+    updateSettings(next);
+    toast(`Масштаб интерфейса: ${Math.round(scale * 100)}%`);
+    void persist(next, false);
+  }
+
+  function handlePaperDarkChange(dark: boolean) {
+    setEditorPaperDark(dark);
+    const next = { ...settingsRef.current, editor_paper_dark: dark };
+    updateSettings(next);
+    toast(dark ? "Тёмный лист A4 включён" : "Белый лист A4 включён");
     void persist(next, false);
   }
 
@@ -89,35 +107,16 @@ export function SettingsView() {
         ) : null}
       </header>
 
-      <section className="flex flex-col gap-4 border-b border-[var(--border-hairline)] pb-7">
-        <h2 className="text-[18px] font-normal text-[var(--text-primary)]">Оформление</h2>
-        <div className="inline-flex w-fit rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5">
-          {THEME_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => handleThemeChange(opt.value)}
-              className={[
-                "h-7 cursor-pointer rounded-[4px] px-3 text-[13px] transition-colors duration-[var(--duration-fast)]",
-                theme === opt.value
-                  ? "bg-[var(--bg-elevated)] font-medium text-[var(--text-primary)]"
-                  : "font-normal text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
-              ].join(" ")}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-        <label className="flex w-fit cursor-pointer items-center gap-2.5 text-[14px] text-[var(--text-primary)]">
-          <input
-            type="checkbox"
-            checked={reducedMotion}
-            onChange={(e) => handleReducedMotionToggle(e.target.checked)}
-            className="h-4 w-4 cursor-pointer accent-[var(--text-primary)]"
-          />
-          <span>Уменьшить анимации</span>
-        </label>
-      </section>
+      <SettingsAppearanceSection
+        theme={theme}
+        uiScale={uiScale}
+        editorPaperDark={editorPaperDark}
+        reducedMotion={reducedMotion}
+        onThemeChange={handleThemeChange}
+        onUiScaleChange={handleUiScaleChange}
+        onPaperDarkChange={handlePaperDarkChange}
+        onReducedMotionChange={handleReducedMotionToggle}
+      />
 
       <SettingsAiSection
         ai={settings.ai}

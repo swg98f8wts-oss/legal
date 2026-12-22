@@ -29,6 +29,9 @@ export interface ChatContext {
   client_id?: string | null;
   attached_file_ids: string[];
   active_doc_id?: string | null;
+  deep_research?: boolean;
+  document_text?: string | null;
+  selected_text?: string | null;
 }
 
 export interface SendChatRequest {
@@ -92,6 +95,8 @@ export interface PracticeProviderConfig {
 export interface AppSettings {
   theme: ThemeMode | string;
   reduced_motion: boolean;
+  ui_scale: number;
+  editor_paper_dark: boolean;
   ai: AiConfig;
   lawyer: LawyerProfile;
   practice_provider: PracticeProviderConfig;

@@ -96,7 +96,7 @@ export function CommandPalette() {
         aria-modal="true"
         aria-label="Быстрый поиск"
         onKeyDown={handleKeyDown}
-        className="w-full max-w-[580px] overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] shadow-[var(--shadow-popover)]"
+        className="anim-pop w-full max-w-[580px] overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] shadow-[var(--shadow-popover)]"
       >
         <div className="flex h-12 items-center gap-2.5 border-b border-[var(--border-hairline)] px-3.5">
           <Search width={16} height={16} strokeWidth={1.5} className="shrink-0 text-[var(--text-muted)]" />

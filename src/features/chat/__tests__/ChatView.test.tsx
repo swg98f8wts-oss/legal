@@ -65,6 +65,7 @@ describe("ChatView (AI Assistant Home)", () => {
     for (const label of ["Составить претензию", "Подготовить иск", "Проверить договор", "Подобрать практику"]) {
       expect(screen.getByRole("button", { name: label })).toBeTruthy();
     }
+    expect(screen.getAllByRole("button", { name: "Глубокое исследование" }).length).toBeGreaterThanOrEqual(2);
     expect(document.querySelectorAll("p").length).toBe(0);
   });
 

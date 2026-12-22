@@ -5,6 +5,7 @@ import { OpenNewWindow, Refresh, Upload } from "iconoir-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { ipc } from "@/lib/ipc";
+import { toast } from "@/store/useToastStore";
 import type { PravoPublicationRecord } from "@/types/legal";
 
 interface PravoSyncTabProps {
@@ -44,7 +45,9 @@ export function PravoSyncTab({ onImported }: PravoSyncTabProps) {
     setSyncing(true); setStatusMsg(null); setErrorMsg(null);
     try {
       const report = await ipc.syncPravo(query.trim() || null);
-      setStatusMsg(`Получено публикаций: ${report.fetched}, сохранено или обновлено: ${report.inserted_or_updated}.`);
+      const msg = `Получено публикаций: ${report.fetched}, сохранено или обновлено: ${report.inserted_or_updated}.`;
+      setStatusMsg(msg);
+      toast(`pravo.gov.ru: синхронизировано ${report.inserted_or_updated}`);
       await loadPublications();
     } catch (err) {
       setErrorMsg(formatError(err, "Не удалось связаться с pravo.gov.ru. Проверьте подключение к сети."));
@@ -64,6 +67,7 @@ export function PravoSyncTab({ onImported }: PravoSyncTabProps) {
     try {
       const report = await ipc.importLocalLaw(selected);
       setStatusMsg(`Импортирован акт (${report.code_id}): добавлено статей — ${report.articles_imported}.`);
+      toast(`Акт импортирован: ${report.articles_imported} ст.`);
       onImported();
     } catch (err) {
       setErrorMsg(formatError(err, "Не удалось импортировать файл правового акта."));

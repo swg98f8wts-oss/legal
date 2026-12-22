@@ -3,10 +3,12 @@ import { open as dialogOpen } from "@tauri-apps/plugin-dialog";
 import { Plus, Upload } from "iconoir-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { DocumentsQuickStart } from "@/features/documents/DocumentsQuickStart";
 import { DocumentsTable } from "@/features/documents/DocumentsTable";
 import { TemplatesTab } from "@/features/documents/TemplatesTab";
 import { ipc } from "@/lib/ipc";
 import { useAppStore } from "@/store/useAppStore";
+import { toast } from "@/store/useToastStore";
 import type { ClientRecord, DocumentRecord, TemplateRecord } from "@/types/legal";
 
 export function DocumentsHub() {
@@ -16,6 +18,7 @@ export function DocumentsHub() {
   const [docs, setDocs] = useState<DocumentRecord[]>([]);
   const [templates, setTemplates] = useState<TemplateRecord[]>([]);
   const [clients, setClients] = useState<ClientRecord[]>([]);
+  const [quickBusy, setQuickBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
@@ -35,13 +38,33 @@ export function DocumentsHub() {
 
   async function handleNewDocument() {
     setError(null);
-    const created = await ipc.saveDocument({
-      title: "Новый документ",
-      doc_type: "other",
-      content_json: JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] }),
-    });
-    await refreshRecents();
-    openDocument(created.id);
+    setQuickBusy("blank");
+    try {
+      const created = await ipc.saveDocument({
+        title: "Новый документ",
+        doc_type: "other",
+        content_json: JSON.stringify({ type: "doc", content: [{ type: "paragraph" }] }),
+      });
+      await refreshRecents();
+      openDocument(created.id);
+    } finally {
+      setQuickBusy(null);
+    }
+  }
+
+  async function handleQuickTemplate(tpl: TemplateRecord) {
+    setError(null);
+    setQuickBusy(tpl.category);
+    try {
+      const created = await ipc.createFromTemplate(tpl.id, null, null, null);
+      await refreshRecents();
+      toast(`Создан документ по шаблону «${tpl.name}»`);
+      openDocument(created.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось создать документ из шаблона");
+    } finally {
+      setQuickBusy(null);
+    }
   }
 
   async function handleImportDocx() {
@@ -125,13 +148,22 @@ export function DocumentsHub() {
               aria-label="Поиск документов"
             />
           </div>
-          <DocumentsTable
-            docs={docs}
-            clients={clients}
-            onOpenDoc={openDocument}
-            onAssignClient={(docId, clientId) => void handleAssignClient(docId, clientId)}
-            onDeleteDoc={(docId) => void handleDelete(docId)}
-          />
+          {docs.length === 0 && !query.trim() ? (
+            <DocumentsQuickStart
+              templates={templates}
+              busyKey={quickBusy}
+              onCreateFromTemplate={(tpl) => void handleQuickTemplate(tpl)}
+              onCreateBlank={() => void handleNewDocument()}
+            />
+          ) : (
+            <DocumentsTable
+              docs={docs}
+              clients={clients}
+              onOpenDoc={openDocument}
+              onAssignClient={(docId, clientId) => void handleAssignClient(docId, clientId)}
+              onDeleteDoc={(docId) => void handleDelete(docId)}
+            />
+          )}
         </div>
       )}
     </section>

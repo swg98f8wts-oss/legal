@@ -39,6 +39,10 @@ describe("Editor, Ctrl+Click Law Peek, Calculators & Auto-Header", () => {
     render(<DocumentEditor />);
     const citationEl = await screen.findByText("п. 2 ст. 395 ГК РФ");
     expect(citationEl.className).toContain("legal-citation");
+    expect(screen.getByTestId("a4-sheet").className).toContain("paper-white");
+    expect(screen.getByText(/Незаполненные поля шаблона/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "ИИ по документу" }));
+    expect(screen.getByRole("complementary", { name: "ИИ по документу" })).toBeTruthy();
     fireEvent.click(citationEl, { ctrlKey: true });
     expect(useAppStore.getState().lawPeek).toEqual({ codeId: "GK_RF", articleNum: "395", clauseNum: "2" });
 

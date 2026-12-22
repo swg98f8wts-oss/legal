@@ -90,13 +90,23 @@ describe("AppShell & CommandPalette", () => {
     expect(sidebar.style.width).toBe("240px");
 
     const toggleBtn = screen.getByRole("button", { name: "Свернуть боковую панель" });
+    expect(screen.getByText("Legal")).toBeTruthy();
     fireEvent.click(toggleBtn);
     expect(useAppStore.getState().sidebarCollapsed).toBe(true);
     expect(sidebar.style.width).toBe("56px");
+    expect(screen.queryByText("Legal")).toBeNull();
+    expect(screen.getByRole("button", { name: "Развернуть боковую панель" })).toBeTruthy();
 
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
     expect(useAppStore.getState().sidebarCollapsed).toBe(false);
     expect(sidebar.style.width).toBe("240px");
+
+    fireEvent.click(screen.getByRole("button", { name: "Законы" }));
+    expect(useAppStore.getState().activeRoute).toBe("laws");
+    fireEvent.click(screen.getByRole("button", { name: "Назад" }));
+    expect(useAppStore.getState().activeRoute).toBe("chat");
+    fireEvent.click(screen.getByRole("button", { name: "Вперёд" }));
+    expect(useAppStore.getState().activeRoute).toBe("laws");
   });
 
   it("opens CommandPalette on Ctrl+K and queries ipc.globalSearch when typing", async () => {

@@ -11,8 +11,59 @@ export type AppRoute =
   | "clients"
   | "settings";
 
+export interface NavEntry {
+  route: AppRoute;
+  activeDocId: string | null;
+  activeThreadId: string | null;
+  activeClientId: string | null;
+  practiceArticleFilter: string | null;
+}
+
+const INITIAL_NAV: NavEntry = {
+  route: "chat",
+  activeDocId: null,
+  activeThreadId: null,
+  activeClientId: null,
+  practiceArticleFilter: null,
+};
+
+function sameEntry(a: NavEntry, b: NavEntry): boolean {
+  return (
+    a.route === b.route &&
+    a.activeDocId === b.activeDocId &&
+    a.activeThreadId === b.activeThreadId &&
+    a.activeClientId === b.activeClientId &&
+    a.practiceArticleFilter === b.practiceArticleFilter
+  );
+}
+
+function pushNav(state: AppState, next: Partial<NavEntry>): Partial<AppState> {
+  const entry: NavEntry = {
+    route: next.route ?? state.activeRoute,
+    activeDocId: next.activeDocId !== undefined ? next.activeDocId : state.activeDocId,
+    activeThreadId: next.activeThreadId !== undefined ? next.activeThreadId : state.activeThreadId,
+    activeClientId: next.activeClientId !== undefined ? next.activeClientId : state.activeClientId,
+    practiceArticleFilter:
+      next.practiceArticleFilter !== undefined ? next.practiceArticleFilter : state.practiceArticleFilter,
+  };
+  const current = state.navHistory[state.navIndex];
+  const base = {
+    activeRoute: entry.route,
+    activeDocId: entry.activeDocId,
+    activeThreadId: entry.activeThreadId,
+    activeClientId: entry.activeClientId,
+    practiceArticleFilter: entry.practiceArticleFilter,
+  };
+  if (current && sameEntry(current, entry)) return base;
+  const trimmed = state.navHistory.slice(0, state.navIndex + 1).slice(-39);
+  const navHistory = [...trimmed, entry];
+  return { ...base, navHistory, navIndex: navHistory.length - 1 };
+}
+
 export interface AppState {
   activeRoute: AppRoute;
+  navHistory: NavEntry[];
+  navIndex: number;
   sidebarCollapsed: boolean;
   activeDocId: string | null;
   activeThreadId: string | null;
@@ -24,8 +75,11 @@ export interface AppState {
   commandPaletteOpen: boolean;
   recentThreads: ChatThreadRecord[];
   recentDocs: DocumentRecord[];
+  corpusVersion: number;
 
   setRoute: (route: AppRoute) => void;
+  goBack: () => void;
+  goForward: () => void;
   toggleSidebar: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   openDocument: (docId: string) => void;
@@ -39,11 +93,14 @@ export interface AppState {
   consumePendingChatPrompt: () => string | null;
   setEditorInsertText: (fn: ((text: string) => void) | null) => void;
   setCommandPaletteOpen: (open: boolean) => void;
+  bumpCorpusVersion: () => void;
   refreshRecents: () => Promise<void>;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
   activeRoute: "chat",
+  navHistory: [INITIAL_NAV],
+  navIndex: 0,
   sidebarCollapsed: false,
   activeDocId: null,
   activeThreadId: null,
@@ -55,58 +112,47 @@ export const useAppStore = create<AppState>((set, get) => ({
   commandPaletteOpen: false,
   recentThreads: [],
   recentDocs: [],
+  corpusVersion: 0,
 
-  setRoute: (route) => set({ activeRoute: route }),
+  setRoute: (route) => set((s) => pushNav(s, { route })),
 
-  toggleSidebar: () =>
-    set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+  goBack: () => set((s) => {
+    if (s.navIndex <= 0) return s;
+    const e = s.navHistory[s.navIndex - 1];
+    return { navIndex: s.navIndex - 1, activeRoute: e.route, activeDocId: e.activeDocId, activeThreadId: e.activeThreadId, activeClientId: e.activeClientId, practiceArticleFilter: e.practiceArticleFilter };
+  }),
+  goForward: () => set((s) => {
+    if (s.navIndex >= s.navHistory.length - 1) return s;
+    const e = s.navHistory[s.navIndex + 1];
+    return { navIndex: s.navIndex + 1, activeRoute: e.route, activeDocId: e.activeDocId, activeThreadId: e.activeThreadId, activeClientId: e.activeClientId, practiceArticleFilter: e.practiceArticleFilter };
+  }),
 
+  toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
-
-  openDocument: (docId) =>
-    set({ activeDocId: docId, activeRoute: "editor" }),
-
-  openThread: (threadId) =>
-    set({ activeThreadId: threadId, activeRoute: "chat" }),
-
-  openClient: (clientId) =>
-    set({ activeClientId: clientId, activeRoute: "clients" }),
-
+  openDocument: (docId) => set((s) => pushNav(s, { route: "editor", activeDocId: docId })),
+  openThread: (threadId) => set((s) => pushNav(s, { route: "chat", activeThreadId: threadId })),
+  openClient: (clientId) => set((s) => pushNav(s, { route: "clients", activeClientId: clientId })),
   openLawPeek: (ref) => set({ lawPeek: ref }),
-
   closeLawPeek: () => set({ lawPeek: null }),
-
   openPracticeForArticle: (articleQuery) =>
-    set({ practiceArticleFilter: articleQuery, activeRoute: "practice" }),
-
-  setPracticeArticleFilter: (articleQuery) =>
-    set({ practiceArticleFilter: articleQuery }),
-
+    set((s) => pushNav(s, { route: "practice", practiceArticleFilter: articleQuery })),
+  setPracticeArticleFilter: (articleQuery) => set({ practiceArticleFilter: articleQuery }),
   openChatWithPrompt: (prompt) =>
-    set({ activeThreadId: null, pendingChatPrompt: prompt, activeRoute: "chat" }),
-
+    set((s) => ({ ...pushNav(s, { route: "chat", activeThreadId: null }), pendingChatPrompt: prompt })),
   consumePendingChatPrompt: () => {
     const val = get().pendingChatPrompt;
     if (val !== null) set({ pendingChatPrompt: null });
     return val;
   },
-
   setEditorInsertText: (fn) => set({ editorInsertText: fn }),
-
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
-
+  bumpCorpusVersion: () => set((s) => ({ corpusVersion: s.corpusVersion + 1 })),
   refreshRecents: async () => {
     try {
-      const [threads, docs] = await Promise.all([
-        ipc.listChatThreads(null),
-        ipc.listDocuments(null, null),
-      ]);
-      set({
-        recentThreads: threads.slice(0, 6),
-        recentDocs: docs.slice(0, 6),
-      });
+      const [threads, docs] = await Promise.all([ipc.listChatThreads(null), ipc.listDocuments(null, null)]);
+      set({ recentThreads: threads.slice(0, 6), recentDocs: docs.slice(0, 6) });
     } catch {
-      // Non-fatal in browser preview or before DB init
+      // Non-fatal in browser preview
     }
   },
 }));

@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { CommandPalette } from "@/components/command/CommandPalette";
 import { LawPeekPanel } from "@/components/law-peek/LawPeekPanel";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { TopNavBar } from "@/components/layout/TopNavBar";
+import { ToastHost } from "@/components/ui/ToastHost";
 import { ChatView } from "@/features/chat/ChatView";
 import { ClientsView } from "@/features/crm/ClientsView";
 import { DocumentsHub } from "@/features/documents/DocumentsHub";
@@ -11,69 +13,99 @@ import { PracticeView } from "@/features/practice/PracticeView";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { ipc } from "@/lib/ipc";
 import { useAppStore } from "@/store/useAppStore";
-import { subscribeSystemTheme, useThemeStore } from "@/store/useThemeStore";
+import { DEFAULT_UI_SCALE, subscribeSystemTheme, useThemeStore } from "@/store/useThemeStore";
+import { toast } from "@/store/useToastStore";
 
 export function AppShell() {
   const activeRoute = useAppStore((s) => s.activeRoute);
   const refreshRecents = useAppStore((s) => s.refreshRecents);
+  const bumpCorpusVersion = useAppStore((s) => s.bumpCorpusVersion);
   const hydrateFromSettings = useThemeStore((s) => s.hydrateFromSettings);
 
   useEffect(() => {
     void refreshRecents();
     void ipc
       .getSettings()
-      .then((settings) => {
-        hydrateFromSettings(settings.theme, settings.reduced_motion);
-      })
+      .then((s) => hydrateFromSettings(s.theme, s.reduced_motion, s.ui_scale, s.editor_paper_dark))
       .catch(() => {});
-    return subscribeSystemTheme();
-  }, [refreshRecents, hydrateFromSettings]);
+    let unlistenCorpus: (() => void) | null = null;
+    if (typeof ipc.onCorpusReady === "function") {
+      void ipc.onCorpusReady((loaded) => {
+        bumpCorpusVersion();
+        toast(`Загружена полная база кодексов РФ (${loaded} ст.)`);
+      }).then((fn) => { unlistenCorpus = fn; }).catch(() => {});
+    }
+    const unsubTheme = subscribeSystemTheme();
+    return () => { unsubTheme(); unlistenCorpus?.(); };
+  }, [refreshRecents, hydrateFromSettings, bumpCorpusVersion]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.key === "ArrowLeft") { e.preventDefault(); useAppStore.getState().goBack(); return; }
+        if (e.key === "ArrowRight") { e.preventDefault(); useAppStore.getState().goForward(); return; }
+      }
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const key = e.key.toLowerCase();
-      if (key === "b" || e.code === "KeyB") {
+      const inEditable = e.target instanceof HTMLElement && e.target.isContentEditable;
+      if ((key === "b" || e.code === "KeyB") && !inEditable) {
         e.preventDefault();
         useAppStore.getState().toggleSidebar();
       } else if (key === "k" || e.code === "KeyK") {
         e.preventDefault();
-        const state = useAppStore.getState();
-        state.setCommandPaletteOpen(!state.commandPaletteOpen);
+        const st = useAppStore.getState();
+        st.setCommandPaletteOpen(!st.commandPaletteOpen);
+      } else if (key === "=" || key === "+" || e.code === "Equal" || e.code === "NumpadAdd") {
+        e.preventDefault();
+        const next = useThemeStore.getState().stepUiScale(0.1);
+        toast(`Масштаб интерфейса: ${Math.round(next * 100)}%`);
+      } else if (key === "-" || e.code === "Minus" || e.code === "NumpadSubtract") {
+        e.preventDefault();
+        const next = useThemeStore.getState().stepUiScale(-0.1);
+        toast(`Масштаб интерфейса: ${Math.round(next * 100)}%`);
+      } else if (key === "0" || e.code === "Digit0" || e.code === "Numpad0") {
+        e.preventDefault();
+        useThemeStore.getState().setUiScale(DEFAULT_UI_SCALE);
+        toast(`Масштаб сброшен: ${Math.round(DEFAULT_UI_SCALE * 100)}%`);
       }
     }
+    function handleMouseUp(e: MouseEvent) {
+      if (e.button === 3) { e.preventDefault(); useAppStore.getState().goBack(); }
+      if (e.button === 4) { e.preventDefault(); useAppStore.getState().goForward(); }
+    }
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
   }, []);
 
   function renderMainView() {
     switch (activeRoute) {
-      case "chat":
-        return <ChatView />;
-      case "documents":
-        return <DocumentsHub />;
-      case "editor":
-        return <DocumentEditor />;
-      case "laws":
-        return <LawsView />;
-      case "practice":
-        return <PracticeView />;
-      case "clients":
-        return <ClientsView />;
-      case "settings":
-        return <SettingsView />;
+      case "chat": return <ChatView />;
+      case "documents": return <DocumentsHub />;
+      case "editor": return <DocumentEditor />;
+      case "laws": return <LawsView />;
+      case "practice": return <PracticeView />;
+      case "clients": return <ClientsView />;
+      case "settings": return <SettingsView />;
     }
   }
 
   return (
     <div className="print-flow flex h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <Sidebar />
-      <main className="min-w-0 flex-1 overflow-y-auto bg-[var(--bg-canvas)]">
-        {renderMainView()}
-      </main>
+      <div className="print-flow flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--bg-canvas)]">
+        <TopNavBar />
+        <main key={activeRoute} className="anim-page-enter print-flow min-h-0 flex-1 overflow-y-auto bg-[var(--bg-canvas)]">
+          {renderMainView()}
+        </main>
+      </div>
       <LawPeekPanel />
       <CommandPalette />
+      <ToastHost />
     </div>
   );
 }

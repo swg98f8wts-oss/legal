@@ -1,5 +1,5 @@
-import type { KeyboardEvent } from "react";
-import { ArrowUp, Attachment, User, Xmark } from "iconoir-react";
+import type { ComponentType, KeyboardEvent, SVGProps } from "react";
+import { ArrowUp, Atom, Attachment, Book, Folder, Journal, User, Xmark } from "iconoir-react";
 import type { ClientFileRecord, ClientRecord } from "@/types/legal";
 
 export interface ChatSourcesState {
@@ -22,19 +22,25 @@ interface ChatComposerProps {
   attachError?: string | null;
   sources: ChatSourcesState;
   onToggleSource: (key: keyof ChatSourcesState) => void;
+  deepResearch: boolean;
+  onToggleDeepResearch: () => void;
 }
 
-const SOURCE_OPTIONS: Array<{ key: keyof ChatSourcesState; label: string }> = [
-  { key: "codes", label: "Кодексы" },
-  { key: "practice", label: "Практика" },
-  { key: "files", label: "Файлы" },
+const SOURCE_OPTIONS: Array<{
+  key: keyof ChatSourcesState;
+  label: string;
+  Icon: ComponentType<SVGProps<SVGSVGElement>>;
+}> = [
+  { key: "codes", label: "Кодексы", Icon: Book },
+  { key: "practice", label: "Практика", Icon: Journal },
+  { key: "files", label: "Файлы", Icon: Folder },
 ];
 
 export function ChatComposer(props: ChatComposerProps) {
   const {
     value, onChange, onSubmit, disabled = false, clients, selectedClientId,
     onSelectClient, attachedFiles, onAttachFile, onRemoveFile, attachError,
-    sources, onToggleSource,
+    sources, onToggleSource, deepResearch, onToggleDeepResearch,
   } = props;
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -45,20 +51,20 @@ export function ChatComposer(props: ChatComposerProps) {
   }
 
   return (
-    <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)]">
+    <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-within:border-[var(--text-secondary)]">
       {attachedFiles.length > 0 && (
         <div className="flex flex-wrap gap-1.5 px-3 pt-3">
           {attachedFiles.map((file) => (
             <span
               key={file.id}
-              className="inline-flex max-w-[240px] items-center gap-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[12px] font-normal text-[var(--text-secondary)]"
+              className="anim-pop inline-flex max-w-[240px] items-center gap-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[12px] font-normal text-[var(--text-secondary)]"
             >
               <span className="truncate">{file.filename}</span>
               <button
                 type="button"
                 aria-label={`Удалить файл ${file.filename}`}
                 onClick={() => onRemoveFile(file.id)}
-                className="cursor-pointer text-[var(--text-muted)] transition-colors duration-[var(--duration-fast)] hover:text-[var(--text-primary)]"
+                className="cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <Xmark width={12} height={12} strokeWidth={1.5} />
               </button>
@@ -89,7 +95,7 @@ export function ChatComposer(props: ChatComposerProps) {
             type="button"
             onClick={onAttachFile}
             disabled={disabled}
-            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-transparent px-2 text-[12px] font-medium text-[var(--text-secondary)] transition-colors duration-[var(--duration-fast)] ease-[var(--ease-harvey)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-45"
+            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-transparent px-2 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-45"
           >
             <Attachment width={14} height={14} strokeWidth={1.5} />
             <span>+ Файл</span>
@@ -102,7 +108,7 @@ export function ChatComposer(props: ChatComposerProps) {
               value={selectedClientId ?? ""}
               disabled={disabled}
               onChange={(e) => onSelectClient(e.target.value || null)}
-              className="max-w-[150px] cursor-pointer bg-transparent text-[12px] font-normal text-[var(--text-primary)] focus:outline-none"
+              className="max-w-[140px] cursor-pointer bg-transparent text-[12px] font-normal text-[var(--text-primary)] focus:outline-none"
             >
               <option value="">Без доверителя</option>
               {clients.map((c) => (
@@ -111,8 +117,8 @@ export function ChatComposer(props: ChatComposerProps) {
             </select>
           </div>
 
-          <div className="flex items-center gap-1">
-            {SOURCE_OPTIONS.map(({ key, label }) => {
+          <div className="flex flex-wrap items-center gap-1">
+            {SOURCE_OPTIONS.map(({ key, label, Icon }) => {
               const active = sources[key];
               return (
                 <button
@@ -121,16 +127,31 @@ export function ChatComposer(props: ChatComposerProps) {
                   aria-pressed={active}
                   onClick={() => onToggleSource(key)}
                   className={[
-                    "h-7 cursor-pointer rounded-[4px] border px-2 text-[12px] transition-colors duration-[var(--duration-fast)] ease-[var(--ease-harvey)]",
+                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border px-2 text-[12px]",
                     active
                       ? "border-[var(--text-primary)] bg-[var(--bg-surface)] font-medium text-[var(--text-primary)]"
                       : "border-transparent bg-transparent font-normal text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
                   ].join(" ")}
                 >
-                  {label}
+                  <Icon width={13} height={13} strokeWidth={1.5} />
+                  <span>{label}</span>
                 </button>
               );
             })}
+            <button
+              type="button"
+              aria-pressed={deepResearch}
+              onClick={onToggleDeepResearch}
+              className={[
+                "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border px-2 text-[12px]",
+                deepResearch
+                  ? "border-[var(--text-primary)] bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]"
+                  : "border-[var(--border-hairline)] bg-transparent font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+              ].join(" ")}
+            >
+              <Atom width={13} height={13} strokeWidth={1.5} />
+              <span>Глубокое исследование</span>
+            </button>
           </div>
         </div>
 
@@ -139,7 +160,7 @@ export function ChatComposer(props: ChatComposerProps) {
           aria-label="Отправить"
           disabled={disabled || !value.trim()}
           onClick={onSubmit}
-          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[4px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] transition-opacity duration-[var(--duration-fast)] ease-[var(--ease-harvey)] hover:opacity-90 disabled:pointer-events-none disabled:opacity-40"
+          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[4px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] hover:opacity-90 disabled:pointer-events-none disabled:opacity-40"
         >
           <ArrowUp width={15} height={15} strokeWidth={1.5} />
         </button>

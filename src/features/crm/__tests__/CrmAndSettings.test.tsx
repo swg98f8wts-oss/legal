@@ -106,6 +106,13 @@ describe("Client CRM & Settings", () => {
     expect(useThemeStore.getState().theme).toBe("dark");
     await waitFor(() => expect(mocks.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ theme: "dark" })));
 
+    fireEvent.click(screen.getByRole("button", { name: "120%" }));
+    expect(useThemeStore.getState().uiScale).toBe(1.2);
+    fireEvent.click(screen.getByRole("button", { name: "Тёмный лист" }));
+    expect(useThemeStore.getState().editorPaperDark).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Белый лист" }));
+    expect(useThemeStore.getState().editorPaperDark).toBe(false);
+
     fireEvent.click(screen.getByLabelText("Уменьшить анимации"));
     expect(useThemeStore.getState().reducedMotion).toBe(true);
 
