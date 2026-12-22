@@ -7,6 +7,8 @@ import { ClientProfile } from "@/features/crm/ClientProfile";
 import { CLIENT_KIND_OPTIONS, getClientKindLabel, matchesClientKind } from "@/features/crm/clientLabels";
 import { ipc } from "@/lib/ipc";
 import { useAppStore } from "@/store/useAppStore";
+import { confirmDelete } from "@/store/useConfirmStore";
+import { toast } from "@/store/useToastStore";
 import type { ClientRecord } from "@/types/legal";
 
 const KIND_FILTERS = [{ value: "all", label: "Все" }, ...CLIENT_KIND_OPTIONS];
@@ -41,9 +43,12 @@ export function ClientsView() {
   );
 
   async function handleDelete(clientId: string) {
+    const ok = await confirmDelete("Удалить доверителя?", "Вы уверены, что хотите удалить этого доверителя?");
+    if (!ok) return;
     await ipc.deleteClient(clientId);
     openClient(null);
     await loadClients();
+    toast("Доверитель удалён");
   }
 
   return (

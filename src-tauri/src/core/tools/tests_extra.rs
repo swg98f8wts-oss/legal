@@ -131,4 +131,15 @@ fn test_deep_research_and_document_qa() {
     let qa = run_local_agent(&db, None, "Проверь риски в документе", &doc_ctx).expect("doc qa");
     assert!(qa.content.contains("{{...}}") && qa.content.contains("395"));
     assert!(qa.tool_calls.iter().any(|t| t.name == "check_citations"));
+
+    let edit_turn = run_local_agent(&db, None, "Добавь раздел форс-мажор", &doc_ctx).expect("doc edit");
+    let edit = edit_turn.doc_edit.expect("expected direct doc_edit");
+    assert_eq!(edit.mode, "append");
+    assert!(edit.content.contains("401 ГК РФ"));
+
+    let rep_turn = run_local_agent(&db, None, "Замени «ДОГОВОР ПОСТАВКИ» на «ДОГОВОР ПОДРЯДА»", &doc_ctx).expect("doc replace");
+    let rep = rep_turn.doc_edit.expect("expected replace_text edit");
+    assert_eq!(rep.mode, "replace_text");
+    assert_eq!(rep.target.as_deref(), Some("ДОГОВОР ПОСТАВКИ"));
+    assert_eq!(rep.content, "ДОГОВОР ПОДРЯДА");
 }

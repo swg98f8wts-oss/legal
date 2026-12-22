@@ -41,6 +41,14 @@ pub struct ToolTraceItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DocEditAction {
+    pub mode: String,
+    pub target: Option<String>,
+    pub content: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AssistantTurn {
     pub thread_id: String,
     pub user_message_id: String,
@@ -49,6 +57,8 @@ pub struct AssistantTurn {
     pub tool_calls: Vec<ToolTraceItem>,
     pub linked_doc_id: Option<String>,
     pub rollback_version_id: Option<String>,
+    #[serde(default)]
+    pub doc_edit: Option<DocEditAction>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -8,6 +8,7 @@ import { DocumentsTable } from "@/features/documents/DocumentsTable";
 import { TemplatesTab } from "@/features/documents/TemplatesTab";
 import { ipc } from "@/lib/ipc";
 import { useAppStore } from "@/store/useAppStore";
+import { confirmDelete } from "@/store/useConfirmStore";
 import { toast } from "@/store/useToastStore";
 import type { ClientRecord, DocumentRecord, TemplateRecord } from "@/types/legal";
 
@@ -88,8 +89,11 @@ export function DocumentsHub() {
   }
 
   async function handleDelete(docId: string) {
+    const ok = await confirmDelete("Удалить документ?", "Вы уверены, что хотите удалить этот документ?");
+    if (!ok) return;
     await ipc.deleteDocument(docId);
     await Promise.all([loadAll(), refreshRecents()]);
+    toast("Документ удалён");
   }
 
   return (

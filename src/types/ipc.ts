@@ -40,6 +40,13 @@ export interface SendChatRequest {
   context: ChatContext;
 }
 
+export interface DocEditAction {
+  mode: "replace_selection" | "replace_text" | "append" | string;
+  target?: string | null;
+  content: string;
+  summary: string;
+}
+
 export interface AssistantTurn {
   thread_id: string;
   user_message_id: string;
@@ -48,6 +55,7 @@ export interface AssistantTurn {
   tool_calls: ToolTraceItem[];
   linked_doc_id: string | null;
   rollback_version_id: string | null;
+  doc_edit?: DocEditAction | null;
 }
 
 export type StreamEventPayload =

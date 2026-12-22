@@ -79,7 +79,7 @@ describe("AppShell & CommandPalette", () => {
     render(<App />);
     await waitFor(() => expect(mockGetSettings).toHaveBeenCalled());
     expect(useAppStore.getState().activeRoute).toBe("chat");
-    const navBtn = screen.getByRole("button", { name: "Ассистент" });
+    const navBtn = screen.getByRole("button", { name: "Агент" });
     expect(navBtn.getAttribute("aria-current")).toBe("page");
   });
 

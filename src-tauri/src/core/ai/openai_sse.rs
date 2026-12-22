@@ -141,6 +141,7 @@ where
     let turn = AssistantTurn {
         thread_id: tid, user_message_id: user_msg_id, assistant_message_id: assistant_msg_id,
         content: final_text, tool_calls: traces, linked_doc_id, rollback_version_id,
+        doc_edit: None,
     };
     emit(StreamEventPayload::Done { turn: turn.clone() });
     Ok(turn)

@@ -4,7 +4,7 @@ import { DEFAULT_UI_SCALE, useThemeStore } from "@/store/useThemeStore";
 import { toast } from "@/store/useToastStore";
 
 const ROUTE_LABELS: Record<AppRoute, string> = {
-  chat: "Ассистент",
+  chat: "Агент",
   documents: "Документы",
   editor: "Редактор документа",
   laws: "Законы и кодексы",

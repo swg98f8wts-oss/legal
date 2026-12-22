@@ -41,8 +41,14 @@ describe("Editor, Ctrl+Click Law Peek, Calculators & Auto-Header", () => {
     expect(citationEl.className).toContain("legal-citation");
     expect(screen.getByTestId("a4-sheet").className).toContain("paper-white");
     expect(screen.getByText(/Незаполненные поля шаблона/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "ИИ по документу" }));
-    expect(screen.getByRole("complementary", { name: "ИИ по документу" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Агент" }));
+    expect(screen.getByRole("complementary", { name: "Агент" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Поля страницы/i }));
+    expect(screen.getByRole("dialog", { name: "Поля страницы" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
+    fireEvent.click(screen.getByRole("button", { name: /Вставить дату и время/i }));
+    expect(screen.getByRole("dialog", { name: "Дата и время" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Отмена" }));
     fireEvent.click(citationEl, { ctrlKey: true });
     expect(useAppStore.getState().lawPeek).toEqual({ codeId: "GK_RF", articleNum: "395", clauseNum: "2" });
 

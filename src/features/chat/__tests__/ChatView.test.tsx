@@ -31,6 +31,7 @@ vi.mock("@/lib/ipc", () => ({
   },
 }));
 
+import { ConfirmDialogHost } from "@/components/ui/ConfirmDialogHost";
 import { ChatView } from "@/features/chat/ChatView";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -132,16 +133,20 @@ describe("ChatView (AI Assistant Home)", () => {
     expect(useAppStore.getState().activeThreadId).toBeNull();
   });
 
-  it("deletes the active chat thread from the chat header", async () => {
+  it("deletes the active chat thread after red confirmation dialog", async () => {
     mocks.deleteChatThread.mockResolvedValue(undefined);
     mocks.getChatMessages.mockResolvedValue([
       { id: "m-1", role: "user", content: "Старый вопрос", tool_calls: [], linked_doc_id: null },
     ]);
     useAppStore.setState({ activeRoute: "chat", activeThreadId: "t-del" });
 
-    render(<ChatView />);
+    render(<><ChatView /><ConfirmDialogHost /></>);
     expect(await screen.findByText("Старый вопрос")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Удалить текущий чат" }));
+    expect(await screen.findByText("Удалить чат?")).toBeTruthy();
+    expect(screen.getByText("Вы уверены, что хотите удалить этот чат?")).toBeTruthy();
+    const confirmBtns = screen.getAllByRole("button", { name: "Удалить" });
+    fireEvent.click(confirmBtns[confirmBtns.length - 1]);
     await waitFor(() => expect(mocks.deleteChatThread).toHaveBeenCalledWith("t-del"));
     expect(useAppStore.getState().activeThreadId).toBeNull();
   });

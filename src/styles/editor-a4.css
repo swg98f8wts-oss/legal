@@ -1,4 +1,4 @@
-/* TipTap A4 Editor prose, paper theme, template chips, RF citations & print */
+/* TipTap A4 multi-page layout, Word multilevel lists, spellcheck, citations & clean print */
 
 .legal-citation {
   text-decoration: underline dotted var(--text-muted);
@@ -7,18 +7,14 @@
   transition: background-color var(--duration-fast) var(--ease-harvey),
     text-decoration-color var(--duration-fast) var(--ease-harvey);
 }
+.legal-citation:hover { background-color: rgba(143, 139, 133, 0.14); }
+.ctrl-held .legal-citation { cursor: pointer; text-decoration-color: var(--text-primary); }
+.ctrl-held .legal-citation:hover { background-color: var(--highlight-clause); }
 
-.legal-citation:hover {
-  background-color: rgba(143, 139, 133, 0.14);
-}
-
-.ctrl-held .legal-citation {
+.spell-typo {
+  text-decoration: underline wavy #DC2626;
+  text-underline-offset: 3px;
   cursor: pointer;
-  text-decoration-color: var(--text-primary);
-}
-
-.ctrl-held .legal-citation:hover {
-  background-color: var(--highlight-clause);
 }
 
 .template-var-chip {
@@ -34,14 +30,7 @@
   --paper-muted: #6B6760;
   --paper-surface: #F4F3F1;
   --paper-border: #D5D3CE;
-  background-color: #FFFFFF;
   color: #0F0E0D;
-  border-color: #D5D3CE;
-  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.22);
-}
-
-:root[data-theme="light"] .tiptap-a4.paper-white {
-  box-shadow: 0 2px 14px rgba(15, 14, 13, 0.07);
 }
 
 .tiptap-a4.paper-dark {
@@ -50,14 +39,21 @@
   --paper-muted: var(--text-muted);
   --paper-surface: var(--bg-surface);
   --paper-border: var(--border-hairline);
-  background-color: var(--bg-elevated);
   color: var(--text-primary);
-  border-color: var(--border-hairline);
+}
+
+.a4-page-card {
+  background-color: var(--paper-bg);
+  border: 1px solid var(--paper-border);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.16);
+}
+:root[data-theme="light"] .a4-page-card {
+  box-shadow: 0 2px 12px rgba(15, 14, 13, 0.07);
 }
 
 .tiptap-a4 .ProseMirror {
   outline: none;
-  min-height: 920px;
+  min-height: 940px;
   font-size: 12pt;
   line-height: 1.5;
   color: var(--paper-fg, var(--text-primary));
@@ -77,6 +73,26 @@
 .tiptap-a4 .ProseMirror strong, .tiptap-a4 .ProseMirror b { font-weight: 700; }
 .tiptap-a4 .ProseMirror ul { list-style: disc; padding-left: 20pt; margin: 0 0 8pt 0; }
 .tiptap-a4 .ProseMirror ol { list-style: decimal; padding-left: 20pt; margin: 0 0 8pt 0; }
+
+/* Multi-level Word / RF legal lists */
+.tiptap-a4 .ProseMirror ol[data-list-style="legal"],
+.tiptap-a4 .ProseMirror ol[data-list-style="legal"] ol {
+  counter-reset: legal-item;
+  list-style: none;
+  padding-left: 18pt;
+}
+.tiptap-a4 .ProseMirror ol[data-list-style="legal"] li { counter-increment: legal-item; position: relative; }
+.tiptap-a4 .ProseMirror ol[data-list-style="legal"] li > p:first-child::before {
+  content: counters(legal-item, ".") ". ";
+  font-weight: 500;
+}
+.tiptap-a4 .ProseMirror ol[data-list-style="word-alpha"] { list-style-type: decimal; }
+.tiptap-a4 .ProseMirror ol[data-list-style="word-alpha"] ol { list-style-type: lower-alpha; }
+.tiptap-a4 .ProseMirror ol[data-list-style="word-alpha"] ol ol { list-style-type: lower-roman; }
+.tiptap-a4 .ProseMirror ol[data-list-style="roman"] { list-style-type: upper-roman; }
+.tiptap-a4 .ProseMirror ol[data-list-style="roman"] ol { list-style-type: upper-alpha; }
+.tiptap-a4 .ProseMirror ol[data-list-style="roman"] ol ol { list-style-type: decimal; }
+
 .tiptap-a4 .ProseMirror table { border-collapse: collapse; width: 100%; margin: 10pt 0; font-size: 10.5pt; }
 .tiptap-a4 .ProseMirror th, .tiptap-a4 .ProseMirror td {
   border: 1px solid var(--paper-border, var(--border-hairline));
@@ -85,10 +101,11 @@
 }
 .tiptap-a4 .ProseMirror th { background-color: var(--paper-surface, var(--bg-surface)); font-weight: 700; }
 
-@page { size: A4; margin: 20mm 15mm 20mm 30mm; }
+/* margin: 0 suppresses Chromium / Edge WebView2 built-in print date/time & "Legal" header/footer */
+@page { size: A4; margin: 0; }
 
 @media print {
-  aside, .no-print { display: none !important; }
+  aside, .no-print, .a4-page-backdrop { display: none !important; }
   html, body, #root, main, .print-flow {
     height: auto !important;
     overflow: visible !important;
@@ -96,17 +113,20 @@
   }
   .tiptap-a4 {
     --paper-fg: #0F0E0D;
+    --paper-bg: #FFFFFF;
     --paper-surface: #F2F1F0;
     --paper-border: #CCCAC6;
+    width: auto !important;
     max-width: none !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: var(--print-mt, 20mm) var(--print-mr, 15mm) var(--print-mb, 20mm) var(--print-ml, 30mm) !important;
     border: none !important;
     box-shadow: none !important;
     background: #FFFFFF !important;
     color: #0F0E0D !important;
-    transform: none !important;
+    zoom: 1 !important;
   }
-  .tiptap-a4 .ProseMirror { color: #0F0E0D !important; }
+  .tiptap-a4 .ProseMirror { color: #0F0E0D !important; min-height: auto !important; }
+  .spell-typo { text-decoration: none !important; }
   .template-var-chip { background: transparent !important; border: none !important; padding: 0 !important; }
 }

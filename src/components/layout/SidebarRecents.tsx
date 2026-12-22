@@ -1,5 +1,6 @@
 import { ChatBubble, Page, Trash } from "iconoir-react";
 import { useAppStore } from "@/store/useAppStore";
+import { confirmDelete } from "@/store/useConfirmStore";
 import { toast } from "@/store/useToastStore";
 
 export function SidebarRecents() {
@@ -17,6 +18,8 @@ export function SidebarRecents() {
 
   async function handleDelete(e: React.MouseEvent, threadId: string, title: string) {
     e.stopPropagation();
+    const ok = await confirmDelete("Удалить чат?", "Вы уверены, что хотите удалить этот чат?");
+    if (!ok) return;
     try {
       await deleteThread(threadId);
       toast(`Чат «${title.slice(0, 32)}» удалён`);

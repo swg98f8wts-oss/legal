@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use crate::core::ai::{ChatContext, ToolTraceItem};
+use crate::core::ai::{ChatContext, DocEditAction, ToolTraceItem};
 use crate::core::citations::{check_citations, parse_citations, CitationStatus};
 use crate::core::tools::execute_tool;
 use crate::db::Database;
@@ -46,8 +46,53 @@ pub fn run_deep_research(db: &Database, prompt: &str, ctx: &ChatContext, traces:
     format!("### Глубокое правовое исследование\n\n### 1. Применимые нормы права\n{laws_block}\n\n### 2. Судебная практика\n{prac_block}{file_note}")
 }
 
-/// Context-aware Q&A for the currently open document inside the editor side panel.
-pub fn run_document_qa(db: &Database, prompt: &str, ctx: &ChatContext, traces: &mut Vec<ToolTraceItem>) -> String {
+fn parse_replace_request(prompt: &str) -> Option<(String, String)> {
+    let low = prompt.to_lowercase();
+    let idx = low.find("замен")?;
+    let tail = &prompt[idx..];
+    let quotes: Vec<&str> = tail.split(['«', '»', '"']).collect();
+    if quotes.len() >= 5 {
+        let old = quotes[1].trim();
+        let new = quotes[3].trim();
+        if !old.is_empty() {
+            return Some((old.to_string(), new.to_string()));
+        }
+    }
+    let after_cmd = tail.split_once(' ')?.1;
+    let (left, right) = after_cmd.split_once(" на ")?;
+    let old = left.trim().trim_matches(['«', '»', '"']);
+    let new = right.trim().trim_matches(['«', '»', '"', '.']);
+    if !old.is_empty() && !new.is_empty() { Some((old.to_string(), new.to_string())) } else { None }
+}
+
+fn build_clause_for_prompt(low: &str) -> Option<(&'static str, &'static str)> {
+    if low.contains("форс-мажор") || low.contains("непреодолим") {
+        Some((
+            "Раздел «Форс-мажор» добавлен в документ",
+            "ОБСТОЯТЕЛЬСТВА НЕПРЕОДОЛИМОЙ СИЛЫ (ФОРС-МАЖОР)\nСтороны освобождаются от ответственности за частичное или полное неисполнение обязательств, если оно явилось следствием обстоятельств непреодолимой силы (п. 3 ст. 401 ГК РФ). Сторона, для которой создалась невозможность исполнения, обязана письменно уведомить другую Сторону в течение 5 рабочих дней.",
+        ))
+    } else if low.contains("досудебн") || low.contains("претенз") || low.contains("подсудн") {
+        Some((
+            "Раздел о досудебном порядке и подсудности добавлен",
+            "ПОРЯДОК РАЗРЕШЕНИЯ СПОРОВ\nВсе споры по настоящему Договору подлежат обязательному досудебному (претензионному) урегулированию (ч. 5 ст. 4 АПК РФ). Срок рассмотрения письменной претензии составляет 30 календарных дней с даты её направления. При недостижении согласия спор передаётся в Арбитражный суд по месту нахождения истца.",
+        ))
+    } else if low.contains("конфиденциальн") {
+        Some((
+            "Раздел о конфиденциальности добавлен",
+            "КОНФИДЕНЦИАЛЬНОСТЬ\nСтороны обязуются сохранять в тайне коммерческую и иную конфиденциальную информацию, полученную в рамках исполнения настоящего Договора (ст. 1465 ГК РФ), в течение всего срока действия Договора и 3 лет после его прекращения.",
+        ))
+    } else if low.contains("неустойк") || low.contains("штраф") || low.contains("ответственност") {
+        Some((
+            "Условие о неустойке добавлено в документ",
+            "ОТВЕТСТВЕННОСТЬ СТОРОН\nЗа нарушение сроков оплаты или исполнения обязательств виновная Сторона уплачивает неустойку в размере 0,1% от суммы просроченного обязательства за каждый день просрочки (ст. 330 ГК РФ), а также проценты в порядке ст. 395 ГК РФ.",
+        ))
+    } else {
+        None
+    }
+}
+
+/// Context-aware Agent Q&A and direct live editing for the currently open document.
+pub fn run_document_qa(db: &Database, prompt: &str, ctx: &ChatContext, traces: &mut Vec<ToolTraceItem>) -> (String, Option<DocEditAction>) {
     let doc_text = ctx.document_text.as_deref().unwrap_or("");
     let sel = ctx.selected_text.as_deref().map(str::trim).filter(|s| !s.is_empty());
     let focus_text = sel.unwrap_or(doc_text);
@@ -56,35 +101,45 @@ pub fn run_document_qa(db: &Database, prompt: &str, ctx: &ChatContext, traces: &
     let checked = check_citations(db, focus_text).unwrap_or_default();
     let active_cnt = checked.iter().filter(|c| c.status == CitationStatus::Active).count();
     let repealed_cnt = checked.iter().filter(|c| c.status == CitationStatus::Repealed).count();
-    traces.push(ToolTraceItem {
-        name: "check_citations".into(),
-        args: json!({ "checked": checked.len() }),
-        summary: format!("Проверено ссылок: {}", checked.len()),
-        ok: true,
-    });
-    let has_placeholders = doc_text.contains("{{");
+    traces.push(ToolTraceItem { name: "check_citations".into(), args: json!({ "checked": checked.len() }), summary: format!("Проверено ссылок: {}", checked.len()), ok: true });
+
+    if let Some((old, new)) = parse_replace_request(prompt) {
+        let edit = DocEditAction { mode: "replace_text".into(), target: Some(old.clone()), content: new.clone(), summary: format!("Заменено «{old}» → «{new}»") };
+        traces.push(ToolTraceItem { name: "update_document".into(), args: json!({ "mode": "replace_text" }), summary: edit.summary.clone(), ok: true });
+        return (format!("Выполнил замену в документе: **«{old}»** → **«{new}»**."), Some(edit));
+    }
+
+    if low.contains("добав") || low.contains("встав") || low.contains("допиш") || low.contains("внеси") {
+        if let Some((summary, clause)) = build_clause_for_prompt(&low) {
+            let edit = DocEditAction { mode: "append".into(), target: None, content: clause.into(), summary: summary.into() };
+            traces.push(ToolTraceItem { name: "update_document".into(), args: json!({ "mode": "append" }), summary: summary.into(), ok: true });
+            return (format!("Внёс правку в документ: **{summary}**.\n\n{clause}"), Some(edit));
+        }
+    }
+
+    if low.contains("переформулир") || low.contains("усил") || low.contains("исправ") || low.contains("редакт") {
+        let base = sel.unwrap_or("В силу ст. 309 и ст. 310 ГК РФ обязательства подлежат надлежащему исполнению; односторонний отказ от исполнения обязательства не допускается.");
+        let rewritten = format!("На основании ст. 309, ст. 310 и п. 1 ст. 395 ГК РФ, с учётом разъяснений Постановления Пленума ВС РФ № 7 от 24.03.2016: {base}");
+        let mode = if sel.is_some() { "replace_selection" } else { "append" };
+        let summary = if sel.is_some() { "Выделенный фрагмент усилен и заменён" } else { "Добавлена усиленная правовая формулировка" };
+        let edit = DocEditAction { mode: mode.into(), target: None, content: rewritten.clone(), summary: summary.into() };
+        traces.push(ToolTraceItem { name: "update_document".into(), args: json!({ "mode": mode }), summary: summary.into(), ok: true });
+        return (format!("Внёс правку прямо в документ: **{summary}**.\n\n{rewritten}"), Some(edit));
+    }
 
     let mut sections = Vec::new();
     if let Some(s) = sel {
         let preview: String = s.chars().take(160).collect();
         sections.push(format!("**Анализ выделенного фрагмента:** «{preview}»"));
     }
-
     if low.contains("риск") || low.contains("провер") || low.contains("ошиб") {
         let mut risks = Vec::new();
-        if has_placeholders { risks.push("• Обнаружены незаполненные поля шаблона `{{...}}` — заполните реквизиты перед отправкой."); }
+        if doc_text.contains("{{") { risks.push("• Обнаружены незаполненные поля шаблона `{{...}}` — заполните реквизиты перед отправкой."); }
         if repealed_cnt > 0 { risks.push("• В тексте есть ссылки на утратившие силу статьи — проверьте блок «Ссылки» вверху редактора."); }
         if !focus_text.to_lowercase().contains("срок") { risks.push("• Не указаны конкретные сроки исполнения обязательств — риск спора по ст. 314 ГК РФ."); }
-        if !focus_text.to_lowercase().contains("неустойк") && !focus_text.to_lowercase().contains("395") {
-            risks.push("• Не закреплена договорная неустойка — при просрочке взыскиваются только проценты по ст. 395 ГК РФ.");
-        }
-        if !focus_text.to_lowercase().contains("подсудн") && !focus_text.to_lowercase().contains("претенз") {
-            risks.push("• Рекомендуется явно зафиксировать досудебный порядок (ч. 5 ст. 4 АПК РФ) и договорную подсудность.");
-        }
+        if !focus_text.to_lowercase().contains("неустойк") && !focus_text.to_lowercase().contains("395") { risks.push("• Не закреплена договорная неустойка — при просрочке взыскиваются только проценты по ст. 395 ГК РФ."); }
+        if !focus_text.to_lowercase().contains("подсудн") && !focus_text.to_lowercase().contains("претенз") { risks.push("• Рекомендуется добавить досудебный порядок (ч. 5 ст. 4 АПК РФ) — напишите «Добавь досудебный порядок», и я внесу его в текст."); }
         sections.push(format!("**Выявленные риски и замечания:**\n{}", risks.join("\n")));
-    } else if low.contains("переформулир") || low.contains("усил") || low.contains("редакт") {
-        let base = sel.unwrap_or("В силу ст. 309 и ст. 310 ГК РФ обязательства должны исполняться надлежащим образом; односторонний отказ не допускается.");
-        sections.push(format!("**Предлагаемая юридическая формулировка:**\n\nНа основании ст. 309, ст. 310 и п. 1 ст. 395 ГК РФ, а также правовой позиции Постановления Пленума ВС РФ № 7 от 24.03.2016: {base}"));
     } else {
         let first_cite = checked.first().map(|c| format!("{}:{}", c.citation.code_id, c.citation.article_num));
         if let Some(res) = trace_call(db, traces, "search_practice", json!({ "query": if first_cite.is_some() { "" } else { prompt }, "article_ref": first_cite, "limit": 3 }), "Подобрана практика по тексту документа") {
@@ -96,7 +151,6 @@ pub fn run_document_qa(db: &Database, prompt: &str, ctx: &ChatContext, traces: &
             if !norms.is_empty() { sections.push(format!("**Релевантные статьи законов:**\n{}", norms.join("\n"))); }
         }
     }
-
-    sections.push(format!("*Проверено ссылок в тексте: действующих — {active_cnt}, утративших силу — {repealed_cnt}.*"));
-    sections.join("\n\n")
+    sections.push(format!("Проверено ссылок в тексте: действующих — {active_cnt}, утративших силу — {repealed_cnt}."));
+    (sections.join("\n\n"), None)
 }

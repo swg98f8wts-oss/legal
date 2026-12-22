@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { ipc } from "@/lib/ipc";
 import { useAppStore } from "@/store/useAppStore";
+import { confirmDelete } from "@/store/useConfirmStore";
 import { toast } from "@/store/useToastStore";
 import type { ClientRecord, ToolTraceItem } from "@/types/legal";
 import { detectAttachmentKind, formatFileSize, type ChatAttachmentItem } from "./ChatAttachments";
@@ -166,6 +167,8 @@ export function useChatSession() {
 
   async function handleDeleteCurrentThread() {
     if (!activeThreadId) return handleNewChat();
+    const ok = await confirmDelete("Удалить чат?", "Вы уверены, что хотите удалить этот чат?");
+    if (!ok) return;
     try {
       await deleteThread(activeThreadId);
       handleNewChat();

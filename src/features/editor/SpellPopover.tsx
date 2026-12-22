@@ -1,0 +1,68 @@
+import { useEffect, useMemo } from "react";
+import { Check, Plus, Xmark } from "iconoir-react";
+import type { SpellTypoHit } from "@/features/editor/extensions/RussianSpellcheckExtension";
+import { getRussianSuggestions } from "@/features/editor/spellcheckEngine";
+
+interface SpellPopoverProps {
+  hit: SpellTypoHit;
+  onReplace: (replacement: string) => void;
+  onAddToDict: (word: string) => void;
+  onClose: () => void;
+}
+
+export function SpellPopover({ hit, onReplace, onAddToDict, onClose }: SpellPopoverProps) {
+  const suggestions = useMemo(() => getRussianSuggestions(hit.word), [hit.word]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const left = Math.min(Math.max(12, hit.x), (typeof window !== "undefined" ? window.innerWidth : 900) - 230);
+  const top = Math.min(hit.y, (typeof window !== "undefined" ? window.innerHeight : 700) - 220);
+
+  return (
+    <div
+      role="menu"
+      aria-label="Исправление орфографии"
+      style={{ left, top }}
+      className="anim-pop no-print fixed z-50 w-[216px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--shadow-popover)]"
+    >
+      <div className="flex items-center justify-between px-2 py-1 text-[11px] text-[var(--text-muted)]">
+        <span className="truncate">«{hit.word}»</span>
+        <button type="button" onClick={onClose} aria-label="Закрыть" className="cursor-pointer hover:text-[var(--text-primary)]">
+          <Xmark width={12} height={12} strokeWidth={1.5} />
+        </button>
+      </div>
+
+      {suggestions.length > 0 ? (
+        <div className="space-y-0.5">
+          {suggestions.map((sug) => (
+            <button
+              key={sug}
+              type="button"
+              onClick={() => onReplace(sug)}
+              className="flex w-full cursor-pointer items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+            >
+              <Check width={12} height={12} strokeWidth={1.75} className="text-[var(--text-muted)]" />
+              <span>{sug}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="px-2.5 py-1.5 text-[12px] text-[var(--text-muted)]">Варианты не найдены</div>
+      )}
+
+      <div className="my-1 border-t border-[var(--border-hairline)]" />
+      <button
+        type="button"
+        onClick={() => onAddToDict(hit.word)}
+        className="flex w-full cursor-pointer items-center gap-1.5 rounded-[6px] px-2.5 py-1.5 text-left text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+      >
+        <Plus width={12} height={12} strokeWidth={1.5} />
+        <span>Добавить в словарь</span>
+      </button>
+    </div>
+  );
+}

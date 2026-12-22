@@ -100,10 +100,12 @@ pub fn run_local_agent(db: &Database, thread_id: Option<&str>, prompt: &str, ctx
     let tid = ensure_thread(db, thread_id, prompt, ctx.client_id.as_deref())?;
     let user_msg_id = save_chat_message(db, &tid, "user", prompt, &[], None)?;
     let low = prompt.to_lowercase();
-    let (mut traces, mut linked_doc_id, mut rollback_version_id) = (Vec::new(), None, None);
+    let (mut traces, mut linked_doc_id, mut rollback_version_id, mut doc_edit) = (Vec::new(), None, None, None);
 
     let reply = if ctx.document_text.as_deref().is_some_and(|s| !s.trim().is_empty()) || ctx.selected_text.as_deref().is_some_and(|s| !s.trim().is_empty()) {
-        run_document_qa(db, prompt, ctx, &mut traces)
+        let (msg, edit) = run_document_qa(db, prompt, ctx, &mut traces);
+        doc_edit = edit;
+        msg
     } else if ctx.deep_research || low.contains("глубокое исследование") || low.contains("глубок") {
         run_deep_research(db, prompt, ctx, &mut traces)
     } else if (low.contains("провер") || low.contains("риск") || low.contains("аудит"))
@@ -148,5 +150,5 @@ pub fn run_local_agent(db: &Database, thread_id: Option<&str>, prompt: &str, ctx
     };
 
     let assistant_msg_id = save_chat_message(db, &tid, "assistant", &reply, &traces, linked_doc_id.as_deref())?;
-    Ok(AssistantTurn { thread_id: tid, user_message_id: user_msg_id, assistant_message_id: assistant_msg_id, content: reply, tool_calls: traces, linked_doc_id, rollback_version_id })
+    Ok(AssistantTurn { thread_id: tid, user_message_id: user_msg_id, assistant_message_id: assistant_msg_id, content: reply, tool_calls: traces, linked_doc_id, rollback_version_id, doc_edit })
 }

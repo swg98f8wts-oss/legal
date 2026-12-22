@@ -14,7 +14,7 @@ interface NavItem {
 }
 
 const PRIMARY_NAV: NavItem[] = [
-  { route: "chat", label: "Ассистент", Icon: ChatBubbleEmpty },
+  { route: "chat", label: "Агент", Icon: ChatBubbleEmpty },
   { route: "documents", label: "Документы", Icon: Page },
   { route: "laws", label: "Законы", Icon: Book },
   { route: "practice", label: "Практика", Icon: Journal },

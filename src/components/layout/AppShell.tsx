@@ -3,6 +3,7 @@ import { CommandPalette } from "@/components/command/CommandPalette";
 import { LawPeekPanel } from "@/components/law-peek/LawPeekPanel";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { TopNavBar } from "@/components/layout/TopNavBar";
+import { ConfirmDialogHost } from "@/components/ui/ConfirmDialogHost";
 import { ToastHost } from "@/components/ui/ToastHost";
 import { ChatView } from "@/features/chat/ChatView";
 import { ClientsView } from "@/features/crm/ClientsView";
@@ -113,6 +114,7 @@ export function AppShell() {
       </div>
       <LawPeekPanel />
       <CommandPalette />
+      <ConfirmDialogHost />
       <ToastHost />
     </div>
   );

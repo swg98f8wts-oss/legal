@@ -21,8 +21,8 @@ export function DocumentsQuickStart({
   onCreateBlank,
 }: DocumentsQuickStartProps) {
   return (
-    <div className="anim-page-enter rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-6">
-      <div className="mb-4 text-[14px] font-medium text-[var(--text-primary)]">
+    <div className="anim-page-enter pt-1">
+      <div className="mb-3 text-[13px] font-medium text-[var(--text-muted)]">
         Быстрый старт
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
