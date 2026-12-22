@@ -147,3 +147,15 @@ fn test_full_rf_corpus_loads_all_12_codes() {
         .expect("gk count");
     assert!(gk_count >= 1500, "expected full GK RF >= 1500 articles, got {gk_count}");
 }
+
+#[test]
+fn test_full_rf_practice_loads_plenums_and_ksrf() {
+    let db = Database::open_in_memory().expect("db");
+    seed_if_empty(&db).expect("seed");
+    let loaded = crate::db::seed::full_practice::ensure_full_rf_practice(&db).expect("full practice");
+    assert!(loaded >= 1500, "expected >= 1500 court practice acts, got {loaded}");
+    let total: i64 = db
+        .with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM court_cases", [], |r| r.get(0))?))
+        .expect("count");
+    assert!(total >= 1500, "expected total court_cases >= 1500, got {total}");
+}

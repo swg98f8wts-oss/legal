@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { Refresh } from "iconoir-react";
+import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { CaseDetailPanel } from "@/features/practice/CaseDetailPanel";
 import {
@@ -7,11 +9,14 @@ import {
 } from "@/features/practice/practiceLabels";
 import { ipc } from "@/lib/ipc";
 import { useAppStore } from "@/store/useAppStore";
+import { toast } from "@/store/useToastStore";
 import type { PracticeCase } from "@/types/legal";
 
 export function PracticeView() {
   const practiceArticleFilter = useAppStore((s) => s.practiceArticleFilter);
   const setPracticeArticleFilter = useAppStore((s) => s.setPracticeArticleFilter);
+  const practiceVersion = useAppStore((s) => s.practiceVersion);
+  const bumpPracticeVersion = useAppStore((s) => s.bumpPracticeVersion);
 
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("");
@@ -21,6 +26,7 @@ export function PracticeView() {
   const [cases, setCases] = useState<PracticeCase[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     if (!practiceArticleFilter) return;
@@ -37,7 +43,7 @@ export function PracticeView() {
           q: query.trim() || null,
           article: normalizeArticleFilter(articleInput),
           level: level === "plenum" ? null : level || null,
-          limit: 50,
+          limit: 100,
         });
         if (!cancelled) setCases(results);
       } catch {
@@ -47,7 +53,21 @@ export function PracticeView() {
       }
     }, 140);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [query, level, articleInput]);
+  }, [query, level, articleInput, practiceVersion]);
+
+  async function handleSyncKsrf() {
+    if (syncing || typeof ipc.syncKsrfPractice !== "function") return;
+    setSyncing(true);
+    try {
+      const rep = await ipc.syncKsrfPractice();
+      bumpPracticeVersion();
+      toast(`Обновлено постановлений КС РФ: ${rep.inserted_or_updated}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Не удалось синхронизировать практику КС РФ", "danger");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   const filtered = useMemo(() => {
     const trimmedYear = year.trim();
@@ -67,7 +87,20 @@ export function PracticeView() {
   return (
     <section className="flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
       <header className="shrink-0 border-b border-[var(--border-hairline)] px-8 py-5">
-        <h1 className="text-[28px] leading-[1.15] font-normal text-[var(--text-primary)]">Судебная практика</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-[28px] leading-[1.15] font-normal text-[var(--text-primary)]">Судебная практика</h1>
+            {filtered.length > 0 && (
+              <span className="tabular-nums text-[12px] text-[var(--text-muted)]">
+                Показано: {filtered.length}
+              </span>
+            )}
+          </div>
+          <Button size="sm" variant="secondary" disabled={syncing} onClick={() => void handleSyncKsrf()}>
+            <Refresh width={14} height={14} strokeWidth={1.5} className={syncing ? "animate-spin" : ""} />
+            <span>{syncing ? "Обновление..." : "Обновить (КС РФ)"}</span>
+          </Button>
+        </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <div className="min-w-[220px] flex-1">
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по ключевым словам, номеру дела или позиции..." aria-label="Поиск судебной практики" />

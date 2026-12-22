@@ -20,6 +20,7 @@ export function AppShell() {
   const activeRoute = useAppStore((s) => s.activeRoute);
   const refreshRecents = useAppStore((s) => s.refreshRecents);
   const bumpCorpusVersion = useAppStore((s) => s.bumpCorpusVersion);
+  const bumpPracticeVersion = useAppStore((s) => s.bumpPracticeVersion);
   const hydrateFromSettings = useThemeStore((s) => s.hydrateFromSettings);
 
   useEffect(() => {
@@ -29,15 +30,22 @@ export function AppShell() {
       .then((s) => hydrateFromSettings(s.theme, s.reduced_motion, s.ui_scale, s.editor_paper_dark))
       .catch(() => {});
     let unlistenCorpus: (() => void) | null = null;
+    let unlistenPractice: (() => void) | null = null;
     if (typeof ipc.onCorpusReady === "function") {
       void ipc.onCorpusReady((loaded) => {
         bumpCorpusVersion();
         toast(`Загружена полная база кодексов РФ (${loaded} ст.)`);
       }).then((fn) => { unlistenCorpus = fn; }).catch(() => {});
     }
+    if (typeof ipc.onPracticeReady === "function") {
+      void ipc.onPracticeReady((loaded) => {
+        bumpPracticeVersion();
+        toast(`Загружена база судебной практики (${loaded} актов)`);
+      }).then((fn) => { unlistenPractice = fn; }).catch(() => {});
+    }
     const unsubTheme = subscribeSystemTheme();
-    return () => { unsubTheme(); unlistenCorpus?.(); };
-  }, [refreshRecents, hydrateFromSettings, bumpCorpusVersion]);
+    return () => { unsubTheme(); unlistenCorpus?.(); unlistenPractice?.(); };
+  }, [refreshRecents, hydrateFromSettings, bumpCorpusVersion, bumpPracticeVersion]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {

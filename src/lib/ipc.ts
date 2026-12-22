@@ -41,6 +41,8 @@ export const ipc = {
     invokeCommand<ImportLawReport>("import_local_law", { path }),
   searchPractice: (query: PracticeQuery) =>
     invokeCommand<PracticeCase[]>("search_practice", { query }, () => []),
+  syncKsrfPractice: () =>
+    invokeCommand<SyncReport>("sync_ksrf_practice", {}),
 
   // Documents, Versions, DOCX & Calculators (11 commands)
   listDocuments: (clientId?: string | null, query?: string | null) =>
@@ -133,6 +135,8 @@ export const ipc = {
     invokeCommand<void>("set_window_theme", { theme }, () => undefined),
   onCorpusReady: (handler: (loadedCount: number) => void): Promise<UnlistenFn> =>
     listenEvent<number>("corpus:ready", handler),
+  onPracticeReady: (handler: (loadedCount: number) => void): Promise<UnlistenFn> =>
+    listenEvent<number>("practice:ready", handler),
 };
 
 export { IpcError, isTauriRuntime } from "./ipc-core";

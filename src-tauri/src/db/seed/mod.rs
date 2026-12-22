@@ -6,6 +6,7 @@ mod codes_proc_extra;
 mod codes_public;
 mod codes_social;
 pub mod full_corpus;
+pub mod full_practice;
 mod practice;
 mod rates_and_demo;
 mod templates;

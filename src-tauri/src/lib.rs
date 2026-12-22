@@ -6,6 +6,7 @@ use tauri::{Emitter, Manager};
 
 use crate::commands::AppState;
 use crate::db::seed::full_corpus::ensure_full_rf_corpus;
+use crate::db::seed::full_practice::ensure_full_rf_practice;
 use crate::db::seed::seed_if_empty;
 use crate::db::Database;
 
@@ -32,6 +33,11 @@ pub fn run() {
                             let _ = handle.emit("corpus:ready", loaded);
                         }
                     }
+                    if let Ok(cases_loaded) = ensure_full_rf_practice(&bg_db) {
+                        if cases_loaded > 0 {
+                            let _ = handle.emit("practice:ready", cases_loaded);
+                        }
+                    }
                 }
             });
             app.manage(AppState { db, files_dir });
@@ -47,6 +53,7 @@ pub fn run() {
             commands::laws::list_pravo_publications,
             commands::laws::import_local_law,
             commands::laws::search_practice,
+            commands::laws::sync_ksrf_practice,
             commands::documents::list_documents,
             commands::documents::get_document,
             commands::documents::save_document,

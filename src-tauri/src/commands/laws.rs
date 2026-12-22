@@ -146,3 +146,8 @@ pub async fn search_practice(state: State<'_, AppState>, query: PracticeQuery) -
         LocalPracticeProvider::new(&state.db).search(&query).await
     }
 }
+
+#[tauri::command]
+pub async fn sync_ksrf_practice(state: State<'_, AppState>) -> Result<SyncReport, AppError> {
+    crate::db::seed::full_practice::sync_ksrf_practice_live(&state.db).await
+}

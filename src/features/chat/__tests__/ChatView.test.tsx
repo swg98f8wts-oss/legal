@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   sendChatMessage: vi.fn(),
   getChatMessages: vi.fn(),
   listChatThreads: vi.fn(),
+  deleteChatThread: vi.fn(),
   listDocuments: vi.fn(),
   listClients: vi.fn(),
   attachClientFile: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock("@/lib/ipc", () => ({
     sendChatMessage: mocks.sendChatMessage,
     getChatMessages: mocks.getChatMessages,
     listChatThreads: mocks.listChatThreads,
+    deleteChatThread: mocks.deleteChatThread,
     listDocuments: mocks.listDocuments,
     listClients: mocks.listClients,
     attachClientFile: mocks.attachClientFile,
@@ -53,14 +55,15 @@ describe("ChatView (AI Assistant Home)", () => {
 
   afterEach(() => cleanup());
 
-  it("renders calm empty state with greeting, composer controls, and 4 exact CTA chips without extra copy", async () => {
+  it("renders calm empty state with greeting, composer controls, and colored CTA chips without extra copy", async () => {
     render(<ChatView />);
     expect(await screen.findByRole("heading", { name: "Чем помочь?" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "+ Файл" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Прикрепить файл" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Источники и доверитель" }));
     expect(screen.getByLabelText("Доверитель")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Кодексы" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Практика" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Файлы" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Кодексы РФ" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Судебная практика" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Файлы доверителя" })).toBeTruthy();
 
     for (const label of ["Составить претензию", "Подготовить иск", "Проверить договор", "Подобрать практику"]) {
       expect(screen.getByRole("button", { name: label })).toBeTruthy();
@@ -89,7 +92,7 @@ describe("ChatView (AI Assistant Home)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "ст. 395 ГК РФ" }));
     expect(useAppStore.getState().lawPeek).toEqual({ codeId: "GK_RF", articleNum: "395" });
 
-    fireEvent.click(screen.getByRole("button", { name: /Действия ассистента/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Ход работы ассистента/i }));
     expect(screen.getByText("Чтение статьи")).toBeTruthy();
 
     fireEvent.click(await screen.findByRole("button", { name: "Открыть в редакторе" }));
@@ -106,8 +109,8 @@ describe("ChatView (AI Assistant Home)", () => {
     mocks.attachClientFile.mockRejectedValue({ kind: "PdfNoTextLayer", message: "PDF без текстового слоя" });
 
     render(<ChatView />);
-    fireEvent.click(await screen.findByRole("button", { name: "+ Файл" }));
-    expect(await screen.findByText(/текстового слоя/i)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Прикрепить файл" }));
+    expect((await screen.findAllByText(/текстового слоя/i)).length).toBeGreaterThan(0);
   });
 
   it("resets cleanly on Новый чат and does not leak stale store activeDocId into new chats", async () => {
@@ -126,6 +129,20 @@ describe("ChatView (AI Assistant Home)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Новый чат" }));
     expect(await screen.findByRole("heading", { name: "Чем помочь?" })).toBeTruthy();
+    expect(useAppStore.getState().activeThreadId).toBeNull();
+  });
+
+  it("deletes the active chat thread from the chat header", async () => {
+    mocks.deleteChatThread.mockResolvedValue(undefined);
+    mocks.getChatMessages.mockResolvedValue([
+      { id: "m-1", role: "user", content: "Старый вопрос", tool_calls: [], linked_doc_id: null },
+    ]);
+    useAppStore.setState({ activeRoute: "chat", activeThreadId: "t-del" });
+
+    render(<ChatView />);
+    expect(await screen.findByText("Старый вопрос")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Удалить текущий чат" }));
+    await waitFor(() => expect(mocks.deleteChatThread).toHaveBeenCalledWith("t-del"));
     expect(useAppStore.getState().activeThreadId).toBeNull();
   });
 });

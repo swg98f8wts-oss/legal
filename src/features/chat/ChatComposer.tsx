@@ -1,6 +1,8 @@
-import type { ComponentType, KeyboardEvent, SVGProps } from "react";
-import { ArrowUp, Atom, Attachment, Book, Folder, Journal, User, Xmark } from "iconoir-react";
-import type { ClientFileRecord, ClientRecord } from "@/types/legal";
+import type { KeyboardEvent } from "react";
+import { ArrowUp, Atom, Attachment, Upload } from "iconoir-react";
+import type { ClientRecord } from "@/types/legal";
+import { ChatAttachments, type ChatAttachmentItem } from "./ChatAttachments";
+import { ChatSourcesPopover } from "./ChatSourcesPopover";
 
 export interface ChatSourcesState {
   codes: boolean;
@@ -13,12 +15,14 @@ interface ChatComposerProps {
   onChange: (value: string) => void;
   onSubmit: () => void;
   disabled?: boolean;
+  isDragging?: boolean;
   clients: ClientRecord[];
   selectedClientId: string | null;
   onSelectClient: (clientId: string | null) => void;
-  attachedFiles: ClientFileRecord[];
+  attachments: ChatAttachmentItem[];
   onAttachFile: () => void;
   onRemoveFile: (fileId: string) => void;
+  onRetryFile?: (fileId: string) => void;
   attachError?: string | null;
   sources: ChatSourcesState;
   onToggleSource: (key: keyof ChatSourcesState) => void;
@@ -26,21 +30,12 @@ interface ChatComposerProps {
   onToggleDeepResearch: () => void;
 }
 
-const SOURCE_OPTIONS: Array<{
-  key: keyof ChatSourcesState;
-  label: string;
-  Icon: ComponentType<SVGProps<SVGSVGElement>>;
-}> = [
-  { key: "codes", label: "Кодексы", Icon: Book },
-  { key: "practice", label: "Практика", Icon: Journal },
-  { key: "files", label: "Файлы", Icon: Folder },
-];
-
 export function ChatComposer(props: ChatComposerProps) {
   const {
-    value, onChange, onSubmit, disabled = false, clients, selectedClientId,
-    onSelectClient, attachedFiles, onAttachFile, onRemoveFile, attachError,
-    sources, onToggleSource, deepResearch, onToggleDeepResearch,
+    value, onChange, onSubmit, disabled = false, isDragging = false,
+    clients, selectedClientId, onSelectClient, attachments, onAttachFile,
+    onRemoveFile, onRetryFile, attachError, sources, onToggleSource,
+    deepResearch, onToggleDeepResearch,
   } = props;
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -51,108 +46,80 @@ export function ChatComposer(props: ChatComposerProps) {
   }
 
   return (
-    <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] transition-[border-color,box-shadow] duration-[var(--duration-fast)] focus-within:border-[var(--text-secondary)]">
-      {attachedFiles.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 px-3 pt-3">
-          {attachedFiles.map((file) => (
-            <span
-              key={file.id}
-              className="anim-pop inline-flex max-w-[240px] items-center gap-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1 text-[12px] font-normal text-[var(--text-secondary)]"
-            >
-              <span className="truncate">{file.filename}</span>
-              <button
-                type="button"
-                aria-label={`Удалить файл ${file.filename}`}
-                onClick={() => onRemoveFile(file.id)}
-                className="cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              >
-                <Xmark width={12} height={12} strokeWidth={1.5} />
-              </button>
-            </span>
-          ))}
+    <div
+      className={[
+        "relative rounded-[16px] border bg-[var(--bg-elevated)] transition-[border-color,box-shadow] duration-[var(--duration-fast)]",
+        isDragging
+          ? "border-dashed border-[var(--text-primary)] ring-2 ring-[var(--text-primary)]/15"
+          : "border-[var(--border-hairline)] focus-within:border-[var(--text-muted)]",
+      ].join(" ")}
+    >
+      {isDragging && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1.5 rounded-[16px] bg-[var(--bg-elevated)]/92 text-[13px] font-medium text-[var(--text-primary)]">
+          <Upload width={20} height={20} strokeWidth={1.5} />
+          <span>Отпустите файлы (.docx, .pdf, .txt, .md)</span>
         </div>
       )}
 
+      <ChatAttachments items={attachments} onRemove={onRemoveFile} onRetry={onRetryFile} />
+
       {attachError && (
-        <div role="alert" className="px-3.5 pt-2.5 text-[12px] font-normal text-[var(--status-danger)]">
+        <div role="alert" className="px-4 pt-2.5 text-[12px] font-normal text-[var(--status-danger)]">
           {attachError}
         </div>
       )}
 
       <textarea
-        rows={3}
+        rows={2}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="Задайте правовой вопрос или опишите документ..."
-        className="w-full resize-none bg-transparent px-3.5 pt-3 pb-2 text-[15px] leading-[1.5] font-normal text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+        placeholder="Задайте правовой вопрос или перетащите документы..."
+        className="w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[15px] leading-[1.5] font-normal text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-2.5 py-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-nowrap items-center justify-between gap-2 px-3 pt-1 pb-2.5">
+        <div className="flex min-w-0 items-center gap-1">
           <button
             type="button"
             onClick={onAttachFile}
             disabled={disabled}
-            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border border-[var(--border-hairline)] bg-transparent px-2 text-[12px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-45"
+            aria-label="Прикрепить файл"
+            title="Прикрепить файл (.docx, .pdf, .txt, .md)"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border-0 bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-45"
           >
-            <Attachment width={14} height={14} strokeWidth={1.5} />
-            <span>+ Файл</span>
+            <Attachment width={16} height={16} strokeWidth={1.5} />
           </button>
 
-          <div className="inline-flex h-7 items-center gap-1 rounded-[4px] border border-[var(--border-hairline)] bg-transparent px-2 text-[12px] text-[var(--text-secondary)]">
-            <User width={14} height={14} strokeWidth={1.5} />
-            <select
-              aria-label="Доверитель"
-              value={selectedClientId ?? ""}
-              disabled={disabled}
-              onChange={(e) => onSelectClient(e.target.value || null)}
-              className="max-w-[140px] cursor-pointer bg-transparent text-[12px] font-normal text-[var(--text-primary)] focus:outline-none"
-            >
-              <option value="">Без доверителя</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>{c.short_name || c.name}</option>
-              ))}
-            </select>
-          </div>
+          <ChatSourcesPopover
+            clients={clients}
+            selectedClientId={selectedClientId}
+            onSelectClient={onSelectClient}
+            sources={sources}
+            onToggleSource={onToggleSource}
+            disabled={disabled}
+          />
 
-          <div className="flex flex-wrap items-center gap-1">
-            {SOURCE_OPTIONS.map(({ key, label, Icon }) => {
-              const active = sources[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onToggleSource(key)}
-                  className={[
-                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border px-2 text-[12px]",
-                    active
-                      ? "border-[var(--text-primary)] bg-[var(--bg-surface)] font-medium text-[var(--text-primary)]"
-                      : "border-transparent bg-transparent font-normal text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-secondary)]",
-                  ].join(" ")}
-                >
-                  <Icon width={13} height={13} strokeWidth={1.5} />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              aria-pressed={deepResearch}
-              onClick={onToggleDeepResearch}
-              className={[
-                "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border px-2 text-[12px]",
-                deepResearch
-                  ? "border-[var(--text-primary)] bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]"
-                  : "border-[var(--border-hairline)] bg-transparent font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
-              ].join(" ")}
-            >
-              <Atom width={13} height={13} strokeWidth={1.5} />
-              <span>Глубокое исследование</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            aria-pressed={deepResearch}
+            onClick={onToggleDeepResearch}
+            className={[
+              "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[12px] whitespace-nowrap transition-colors",
+              deepResearch
+                ? "bg-[var(--btn-primary-bg)] font-medium text-[var(--btn-primary-fg)]"
+                : "bg-transparent font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+            ].join(" ")}
+          >
+            <Atom
+              width={14}
+              height={14}
+              strokeWidth={1.5}
+              className={deepResearch ? "" : "text-rose-600 dark:text-rose-400"}
+            />
+            <span>Глубокое исследование</span>
+          </button>
         </div>
 
         <button
@@ -160,9 +127,9 @@ export function ChatComposer(props: ChatComposerProps) {
           aria-label="Отправить"
           disabled={disabled || !value.trim()}
           onClick={onSubmit}
-          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-[4px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] hover:opacity-90 disabled:pointer-events-none disabled:opacity-40"
+          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-35"
         >
-          <ArrowUp width={15} height={15} strokeWidth={1.5} />
+          <ArrowUp width={16} height={16} strokeWidth={1.75} />
         </button>
       </div>
     </div>

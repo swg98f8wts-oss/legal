@@ -76,6 +76,7 @@ export interface AppState {
   recentThreads: ChatThreadRecord[];
   recentDocs: DocumentRecord[];
   corpusVersion: number;
+  practiceVersion: number;
 
   setRoute: (route: AppRoute) => void;
   goBack: () => void;
@@ -94,6 +95,8 @@ export interface AppState {
   setEditorInsertText: (fn: ((text: string) => void) | null) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   bumpCorpusVersion: () => void;
+  bumpPracticeVersion: () => void;
+  deleteThread: (threadId: string) => Promise<void>;
   refreshRecents: () => Promise<void>;
 }
 
@@ -113,6 +116,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   recentThreads: [],
   recentDocs: [],
   corpusVersion: 0,
+  practiceVersion: 0,
 
   setRoute: (route) => set((s) => pushNav(s, { route })),
 
@@ -147,6 +151,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   setEditorInsertText: (fn) => set({ editorInsertText: fn }),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   bumpCorpusVersion: () => set((s) => ({ corpusVersion: s.corpusVersion + 1 })),
+  bumpPracticeVersion: () => set((s) => ({ practiceVersion: s.practiceVersion + 1 })),
+  deleteThread: async (threadId) => {
+    if (typeof ipc.deleteChatThread === "function") {
+      await ipc.deleteChatThread(threadId);
+    }
+    set((s) => ({
+      activeThreadId: s.activeThreadId === threadId ? null : s.activeThreadId,
+      recentThreads: s.recentThreads.filter((t) => t.id !== threadId),
+    }));
+    await get().refreshRecents();
+  },
   refreshRecents: async () => {
     try {
       const [threads, docs] = await Promise.all([ipc.listChatThreads(null), ipc.listDocuments(null, null)]);
