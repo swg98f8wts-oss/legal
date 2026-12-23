@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/react";
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Calculator, Calendar,
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, ArrowSeparateVertical, Bold, Calculator, Calendar,
   Copy, Cut, Download, Erase, Frame, Italic, List, NumberedListLeft, PageFlip,
   PasteClipboard, Printer, Redo, Search, Slash, Sparks, Strikethrough, Table,
   Underline, Undo, Upload,
@@ -9,6 +9,7 @@ import { CalculatorPopover } from "@/features/editor/CalculatorPopover";
 import { EditorColorMenu } from "@/features/editor/EditorColorMenu";
 import { applyParagraphStyle, currentStyleValue, FONT_SIZES, getActiveFontSize, RibbonBtn, RibbonSep } from "@/features/editor/EditorRibbonGroups";
 import { EditorWordMenus } from "@/features/editor/EditorWordMenus";
+import { insertPageBreak } from "@/features/editor/extensions/ParagraphFormatExtension";
 import { applyFontSize } from "@/features/editor/extensions/WordFormatExtensions";
 import { FontPicker } from "@/features/editor/FontPicker";
 import { SlashClausesMenu, type SlashClauseBlock } from "@/features/editor/SlashClausesMenu";
@@ -118,6 +119,7 @@ export function EditorToolbar(props: EditorToolbarProps) {
           </select>
           <RibbonBtn title="Поля страницы (мм / ГОСТ)" onClick={onOpenMargins}><Frame width={14} height={14} strokeWidth={1.5} /><span>Поля</span></RibbonBtn>
           <RibbonBtn title="Колонтитулы и нумерация страниц" active={headerFooterOpen} onClick={onToggleHeaderFooter}><PageFlip width={14} height={14} strokeWidth={1.5} /><span>Колонтитулы</span></RibbonBtn>
+          <RibbonBtn title="Вставить разрыв страницы (Ctrl+Enter)" onClick={() => insertPageBreak(editor)}><ArrowSeparateVertical width={14} height={14} strokeWidth={1.5} /><span>Разрыв стр.</span></RibbonBtn>
           <RibbonBtn title="Вставить дату и время" onClick={onOpenDateTime}><Calendar width={14} height={14} strokeWidth={1.5} /><span>Дата и время</span></RibbonBtn>
           <RibbonBtn title="Вставить таблицу 3×3" onClick={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}><Table width={14} height={14} strokeWidth={1.5} /><span>Таблица</span></RibbonBtn>
           {editor.isActive("table") && (

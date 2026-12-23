@@ -21,13 +21,14 @@ import { EditorStatusBar } from "@/features/editor/EditorStatusBar";
 import { EditorToolbar } from "@/features/editor/EditorToolbar";
 import { EditorTopBar, type SaveStatus } from "@/features/editor/EditorTopBar";
 import { LegalCitationExtension } from "@/features/editor/extensions/LegalCitationExtension";
-import { ParagraphFormatExtension } from "@/features/editor/extensions/ParagraphFormatExtension";
+import { PageBreakExtension, ParagraphFormatExtension } from "@/features/editor/extensions/ParagraphFormatExtension";
 import { refreshSpellcheck, RussianSpellcheckExtension, type SpellTypoHit } from "@/features/editor/extensions/RussianSpellcheckExtension";
 import { FontSizeExtension, LineHeightExtension, TemplateVarExtension } from "@/features/editor/extensions/WordFormatExtensions";
 import { FindReplaceBar } from "@/features/editor/FindReplaceBar";
 import { DEFAULT_HEADER_FOOTER, HeaderFooterBar, type HeaderFooterConfig } from "@/features/editor/HeaderFooterBar";
 import { DEFAULT_MARGINS, MarginsModal, type PageMargins } from "@/features/editor/MarginsModal";
 import { ParagraphModal } from "@/features/editor/ParagraphModal";
+import { printEditorDocument } from "@/features/editor/printDocument";
 import type { SlashClauseBlock } from "@/features/editor/SlashClausesMenu";
 import { addWordToPersonalDict, ensureRussianSpellchecker } from "@/features/editor/spellcheckEngine";
 import { SpellPopover } from "@/features/editor/SpellPopover";
@@ -48,6 +49,7 @@ export function DocumentEditor() {
   const [role, setRole] = useState<PartyRole>("Истец");
   const [sheetFont, setSheetFont] = useState("Times New Roman");
   const [sheetZoom, setSheetZoom] = useState(1);
+  const [currentPage, setCurrentPage] = useState(1);
   const [pageCount, setPageCount] = useState(1);
   const [margins, setMargins] = useState<PageMargins>(DEFAULT_MARGINS);
   const [headerFooter, setHeaderFooter] = useState<HeaderFooterConfig>(DEFAULT_HEADER_FOOTER);
@@ -65,7 +67,7 @@ export function DocumentEditor() {
       StarterKit, Underline, TextStyle, FontFamily, Color, Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       Table.configure({ resizable: true }), TableRow, TableHeader, TableCell,
-      FontSizeExtension, LineHeightExtension, ParagraphFormatExtension, TemplateVarExtension,
+      FontSizeExtension, LineHeightExtension, PageBreakExtension, ParagraphFormatExtension, TemplateVarExtension,
       RussianSpellcheckExtension.configure({ enabled: true, onSelectTypo: (h) => setSpellHit(h) }),
       LegalCitationExtension.configure({ onOpenCitation: openLawPeek }),
     ],
@@ -108,6 +110,27 @@ export function DocumentEditor() {
     setEditorInsertText((text: string) => { editor.chain().focus().insertContent(text).run(); persist.scheduleSave(); });
     return () => setEditorInsertText(null);
   }, [editor, setEditorInsertText, persist.scheduleSave]);
+
+  const handlePagesChange = useCallback((cur: number, total: number) => {
+    setCurrentPage(cur);
+    setPageCount(total);
+  }, []);
+
+  const handlePrint = useCallback(() => {
+    if (!editor) return;
+    printEditorDocument({ html: editor.getHTML(), title: persist.title, sheetFont, margins, headerFooter });
+  }, [editor, persist.title, sheetFont, margins, headerFooter]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        handlePrint();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handlePrint]);
 
   const handleReloadDoc = useCallback(() => {
     const id = persist.docIdRef.current;
@@ -168,14 +191,14 @@ export function DocumentEditor() {
   return (
     <div className="print-flow flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
       <EditorTopBar title={persist.title} onTitleChange={(v) => { persist.setTitle(v); persist.scheduleSave(); }} clients={persist.clients} clientId={persist.clientId} onClientChange={handleClientChange} role={role} onRoleChange={setRole} onUpdateHeader={handleUpdateHeader} citations={persist.citations} onOpenCitation={openLawPeek} saveStatus={persist.saveStatus} onBack={() => { void persist.flushSave(); setRoute("documents"); }} />
-      <EditorToolbar editor={editor} sheetFont={sheetFont} onChangeSheetFont={setSheetFont} slashOpen={metrics.slashOpen} onToggleSlash={() => { metrics.setSlashOpen((v) => !v); setCalcOpen(false); }} onInsertSlashBlock={handleInsertSlashBlock} calcOpen={calcOpen} onToggleCalc={() => { setCalcOpen((v) => !v); metrics.setSlashOpen(false); }} onInsertDuty={handleInsertDuty} onInsertPenaltyTable={handleInsertPenaltyTable} findOpen={metrics.findOpen} onToggleFind={() => metrics.setFindOpen((v) => !v)} onOpenParagraph={() => setModal("paragraph")} onOpenMargins={() => setModal("margins")} onOpenDateTime={() => setModal("datetime")} headerFooterOpen={hfZone !== null} onToggleHeaderFooter={() => setHfZone((z) => (z ? null : "header"))} docAiOpen={docAiOpen} onToggleDocAi={() => setDocAiOpen((v) => !v)} onImportDocx={() => editor && void runDocxAction(() => importDocxIntoEditor(editor), "Ошибка импорта .docx", true)} onExportDocx={() => void persist.flushSave().then(() => runDocxAction(() => exportEditorToDocx(persist.docIdRef.current, persist.title), "Ошибка экспорта .docx"))} onPrint={() => window.print()} />
+      <EditorToolbar editor={editor} sheetFont={sheetFont} onChangeSheetFont={setSheetFont} slashOpen={metrics.slashOpen} onToggleSlash={() => { metrics.setSlashOpen((v) => !v); setCalcOpen(false); }} onInsertSlashBlock={handleInsertSlashBlock} calcOpen={calcOpen} onToggleCalc={() => { setCalcOpen((v) => !v); metrics.setSlashOpen(false); }} onInsertDuty={handleInsertDuty} onInsertPenaltyTable={handleInsertPenaltyTable} findOpen={metrics.findOpen} onToggleFind={() => metrics.setFindOpen((v) => !v)} onOpenParagraph={() => setModal("paragraph")} onOpenMargins={() => setModal("margins")} onOpenDateTime={() => setModal("datetime")} headerFooterOpen={hfZone !== null} onToggleHeaderFooter={() => setHfZone((z) => (z ? null : "header"))} docAiOpen={docAiOpen} onToggleDocAi={() => setDocAiOpen((v) => !v)} onImportDocx={() => editor && void runDocxAction(() => importDocxIntoEditor(editor), "Ошибка импорта .docx", true)} onExportDocx={() => void persist.flushSave().then(() => runDocxAction(() => exportEditorToDocx(persist.docIdRef.current, persist.title), "Ошибка экспорта .docx"))} onPrint={handlePrint} />
       <TemplateVarsBar vars={metrics.templateVars} client={activeClient} lawyer={persist.lawyer} onApply={(vals) => applyVars(vals, "Поля шаблона заполнены")} />
       {hfZone && <HeaderFooterBar config={headerFooter} focusZone={hfZone} onChange={setHeaderFooter} onClose={() => setHfZone(null)} />}
       {metrics.findOpen && editor && <FindReplaceBar editor={editor} onClose={() => metrics.setFindOpen(false)} />}
 
       <div className="print-flow flex min-h-0 flex-1 overflow-hidden">
         <div ref={scrollWrapRef} className="print-flow min-h-0 flex-1 overflow-auto bg-[var(--bg-canvas)] px-6 py-8">
-          <A4PageSurface margins={margins} headerFooter={headerFooter} headerFooterOpen={hfZone !== null} onOpenHeaderFooter={(zone) => setHfZone(zone)} paperDark={editorPaperDark} ctrlHeld={metrics.ctrlHeld} sheetFont={sheetFont} sheetZoom={sheetZoom} onPageCountChange={setPageCount}>
+          <A4PageSurface editor={editor} margins={margins} headerFooter={headerFooter} headerFooterOpen={hfZone !== null} onOpenHeaderFooter={(zone) => setHfZone(zone)} paperDark={editorPaperDark} ctrlHeld={metrics.ctrlHeld} sheetFont={sheetFont} sheetZoom={sheetZoom} onPagesChange={handlePagesChange}>
             <EditorContent editor={editor} />
           </A4PageSurface>
         </div>
@@ -184,7 +207,7 @@ export function DocumentEditor() {
         )}
       </div>
 
-      <EditorStatusBar pageCount={pageCount} wordCount={metrics.wordCount} charCount={metrics.charCount} saveStatus={STATUS_LABELS[persist.saveStatus]} spellcheckEnabled={spellEnabled} onToggleSpellcheck={() => { const next = !spellEnabled; setSpellEnabled(next); refreshSpellcheck(editor, next); }} sheetZoom={sheetZoom} onChangeZoom={setSheetZoom} />
+      <EditorStatusBar currentPage={currentPage} pageCount={pageCount} wordCount={metrics.wordCount} charCount={metrics.charCount} saveStatus={STATUS_LABELS[persist.saveStatus]} spellcheckEnabled={spellEnabled} onToggleSpellcheck={() => { const next = !spellEnabled; setSpellEnabled(next); refreshSpellcheck(editor, next); }} sheetZoom={sheetZoom} onChangeZoom={setSheetZoom} />
       {modal === "paragraph" && editor && <ParagraphModal editor={editor} onClose={() => setModal(null)} />}
       {modal === "margins" && <MarginsModal value={margins} onApply={(m) => { setMargins(m); toast("Поля страницы обновлены"); }} onClose={() => setModal(null)} />}
       {modal === "datetime" && editor && <DateTimeModal onInsert={(s) => { editor.chain().focus().insertContent(s).run(); persist.scheduleSave(); }} onClose={() => setModal(null)} />}

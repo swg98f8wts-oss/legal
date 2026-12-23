@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Check, Plus, Xmark } from "iconoir-react";
 import type { SpellTypoHit } from "@/features/editor/extensions/RussianSpellcheckExtension";
 import { getRussianSuggestions } from "@/features/editor/spellcheckEngine";
@@ -11,12 +11,23 @@ interface SpellPopoverProps {
 }
 
 export function SpellPopover({ hit, onReplace, onAddToDict, onClose }: SpellPopoverProps) {
+  const popoverRef = useRef<HTMLDivElement>(null);
   const suggestions = useMemo(() => getRussianSuggestions(hit.word), [hit.word]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onMouseDown = (e: MouseEvent) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) onClose();
+    };
+    const onScroll = () => onClose();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("scroll", onScroll, true);
+    };
   }, [onClose]);
 
   const left = Math.min(Math.max(12, hit.x), (typeof window !== "undefined" ? window.innerWidth : 900) - 230);
@@ -24,6 +35,7 @@ export function SpellPopover({ hit, onReplace, onAddToDict, onClose }: SpellPopo
 
   return (
     <div
+      ref={popoverRef}
       role="menu"
       aria-label="Исправление орфографии"
       style={{ left, top }}

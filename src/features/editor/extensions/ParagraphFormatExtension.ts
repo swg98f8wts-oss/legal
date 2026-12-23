@@ -1,4 +1,4 @@
-import { Extension, type Editor } from "@tiptap/react";
+import { Extension, Node, type Editor } from "@tiptap/react";
 
 export type MultiLevelStyle = "legal" | "word-alpha" | "roman";
 
@@ -56,6 +56,31 @@ export function applyMultiLevelList(editor: Editor, style: MultiLevelStyle | nul
   chain.updateAttributes("orderedList", { listStyle: style }).run();
 }
 
+export function insertPageBreak(editor: Editor): void {
+  editor.chain().focus().insertContent([{ type: "pageBreak" }, { type: "paragraph" }]).run();
+}
+
+export const PageBreakExtension = Node.create({
+  name: "pageBreak",
+  group: "block",
+  atom: true,
+  selectable: true,
+  parseHTML() {
+    return [{ tag: 'hr[data-page-break="true"]' }];
+  },
+  renderHTML() {
+    return ["hr", { "data-page-break": "true", class: "manual-page-break" }];
+  },
+  addKeyboardShortcuts() {
+    return {
+      "Mod-Enter": () => {
+        insertPageBreak(this.editor);
+        return true;
+      },
+    };
+  },
+});
+
 export const ParagraphFormatExtension = Extension.create({
   name: "paragraphFormat",
 
@@ -82,18 +107,18 @@ export const ParagraphFormatExtension = Extension.create({
           },
           spaceBefore: {
             default: null,
-            parseHTML: (el: HTMLElement) => el.style.marginTop || null,
+            parseHTML: (el: HTMLElement) => el.style.getPropertyValue("--space-before") || el.style.marginTop || null,
             renderHTML: (attrs: Record<string, unknown>) =>
               typeof attrs.spaceBefore === "string" && attrs.spaceBefore
-                ? { style: `margin-top: ${attrs.spaceBefore}` }
+                ? { style: `--space-before: ${attrs.spaceBefore}` }
                 : {},
           },
           spaceAfter: {
             default: null,
-            parseHTML: (el: HTMLElement) => el.style.marginBottom || null,
+            parseHTML: (el: HTMLElement) => el.style.getPropertyValue("--space-after") || el.style.marginBottom || null,
             renderHTML: (attrs: Record<string, unknown>) =>
               typeof attrs.spaceAfter === "string" && attrs.spaceAfter
-                ? { style: `margin-bottom: ${attrs.spaceAfter}` }
+                ? { style: `--space-after: ${attrs.spaceAfter}` }
                 : {},
           },
         },
@@ -124,10 +149,13 @@ export const ParagraphFormatExtension = Extension.create({
         const { $from, empty } = this.editor.state.selection;
         if (empty && $from.parentOffset === 0) {
           const node = this.editor.isActive("heading") ? "heading" : "paragraph";
-          const cur = this.editor.getAttributes(node).firstLineIndent;
-          this.editor.commands.updateAttributes(node, {
-            firstLineIndent: cur ? null : "1.25cm",
-          });
+          const attrs = this.editor.getAttributes(node);
+          if (!attrs.firstLineIndent) {
+            this.editor.commands.updateAttributes(node, { firstLineIndent: "1.25cm" });
+          } else {
+            const curLeft = parseFloat(String(attrs.indentLeft || "0")) || 0;
+            this.editor.commands.updateAttributes(node, { indentLeft: `${Math.min(5, curLeft + 1.25)}cm` });
+          }
           return true;
         }
         this.editor.commands.insertContent("\u00A0\u00A0\u00A0\u00A0");
@@ -139,7 +167,14 @@ export const ParagraphFormatExtension = Extension.create({
           return this.editor.commands.liftListItem("listItem");
         }
         const node = this.editor.isActive("heading") ? "heading" : "paragraph";
-        this.editor.commands.updateAttributes(node, { firstLineIndent: null, indentLeft: null });
+        const attrs = this.editor.getAttributes(node);
+        const curLeft = parseFloat(String(attrs.indentLeft || "0")) || 0;
+        if (curLeft > 0) {
+          const next = Math.max(0, Math.round((curLeft - 1.25) * 100) / 100);
+          this.editor.commands.updateAttributes(node, { indentLeft: next > 0 ? `${next}cm` : null });
+        } else {
+          this.editor.commands.updateAttributes(node, { firstLineIndent: null });
+        }
         return true;
       },
     };

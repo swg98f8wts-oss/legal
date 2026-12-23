@@ -1,6 +1,7 @@
 import { Check, Minus, Plus } from "iconoir-react";
 
 interface EditorStatusBarProps {
+  currentPage: number;
   pageCount: number;
   wordCount: number;
   charCount: number;
@@ -12,6 +13,7 @@ interface EditorStatusBarProps {
 }
 
 export function EditorStatusBar({
+  currentPage,
   pageCount,
   wordCount,
   charCount,
@@ -26,7 +28,7 @@ export function EditorStatusBar({
   return (
     <footer className="no-print flex h-8 shrink-0 items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 text-[12px] font-normal text-[var(--text-muted)]">
       <div className="tabular-nums flex items-center gap-4">
-        <span>Стр. {pageCount}</span>
+        <span>Стр. {currentPage} из {pageCount}</span>
         <span>Слов: {wordCount}</span>
         <span>Знаков: {charCount}</span>
         <button
