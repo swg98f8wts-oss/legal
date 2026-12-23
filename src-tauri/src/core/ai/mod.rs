@@ -13,6 +13,8 @@ pub mod types;
 #[cfg(test)]
 mod tests_config;
 #[cfg(test)]
+mod tests_gigachat;
+#[cfg(test)]
 mod tests_providers;
 
 use rusqlite::OptionalExtension;
