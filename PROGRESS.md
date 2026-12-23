@@ -73,3 +73,17 @@
 - [x] **A6** Ядро интерфейса Harvey Vault (`VaultListView`, `VaultWorkspaceView`, `VaultFilesTable`, `VaultModals`, `pdfOcrClient`)
 - [x] **A7** Полноэкранные режимы анализа (`VaultChatView`, `VaultReviewTableView`, `VaultTimelineView`, `VaultResultsList`) и правая панель `VaultSourcePeekPanel`
 - [x] **A8** Тесты Vitest, аудит инвариантов (`AUDIT_ISSUES: 0`), релиз `v0.6.0` и сборка Windows `.exe`
+
+
+## Релиз v0.7.0 — Единое ИИ-ядро, мультипровайдерность и гибридный веб-поиск (ветка `feat/ai-core-providers`)
+- [x] **M1** Канонический IR (`types.rs`), расширенный `AiConfig` с миграцией v0.6.x, `CancellationRegistry` и сохранение `reasoning` в SQLite
+- [x] **M2** Общий HTTP/retry-слой и OpenAI-совместимый адаптер (`openai_compat.rs`)
+- [x] **M3** Нативный адаптер Anthropic Messages SSE (`anthropic.rs`, `tool_use`, `thinking` + `signature`, Vision)
+- [x] **M4** Нативный потоковый адаптер Google Gemini SSE (`gemini.rs`, `thoughtSignature`, Vision)
+- [x] **M5** Нативный адаптер Сбер GigaChat (`gigachat.rs`, OAuth2 + `RqUID` + кэш/рефреш 401, `functions`/`tools`, TLS Минцифры, Vision `/files`)
+- [x] **M6** `ToolPolicy` (4 тумблера), гибридный веб-поиск (встроенная цепочка без тихих 202 + Tavily/Serper/Brave/Yandex), безопасный `fetch_webpage`, `search_pravo_live`, `check_citations` и изолированный `search_vaults`
+- [x] **M7** Единый `AgentOrchestrator`, протокол Deep Research (14 раундов), отмена стрима и перевод Vault/OCR на новое ядро
+- [x] **M8** Пресеты 9 провайдеров в Настройках (`saved_profiles`), поля GigaChat и блок гибридного веб-поиска с проверкой
+- [x] **M9** Главный чат: сквозная работа и сохранение 4 тумблеров, кнопка «Стоп», баннер ошибок, `[[vault:...]]` пилюли и таблицы Markdown
+- [x] **M10** `DocAiPanel` (живой стриминг по `request_id`, «Стоп», тумблер «Сеть», «Отменить» по `rollback_version_id`) и `VaultChatView` («Стоп» + сохранённый `reasoning`)
+- [x] **M11** Полная верификация (`cargo check --all-targets`, `cargo test`, `pnpm build`, `pnpm test`, аудит инвариантов 0 нарушений) и финальное ревью ветки
