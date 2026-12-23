@@ -1,16 +1,18 @@
 use serde_json::{json, Value};
 
 fn fn_tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    let mut params = serde_json::Map::new();
+    params.insert("type".into(), json!("object"));
+    params.insert("properties".into(), properties);
+    if !required.is_empty() {
+        params.insert("required".into(), json!(required));
+    }
     json!({
         "type": "function",
         "function": {
             "name": name,
             "description": description,
-            "parameters": {
-                "type": "object",
-                "properties": properties,
-                "required": required
-            }
+            "parameters": Value::Object(params)
         }
     })
 }

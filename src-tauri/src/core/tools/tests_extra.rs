@@ -178,3 +178,118 @@ fn test_gemini_schema_items_and_thought_signature_preservation() {
         Some("sig_abc123"),
     );
 }
+
+#[test]
+fn test_sse_parallel_tool_calls_without_index_do_not_collide() {
+    // Gemini OpenAI SSE often omits `index` and sends each tool call in its own chunk.
+    let sse = concat!(
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"id\":\"call_a\",\"type\":\"function\",\"extra_content\":{\"google\":{\"thought_signature\":\"sig_first\"}},\"function\":{\"name\":\"web_search\",\"arguments\":\"{\\\"query\\\":\\\"цены доверенность\\\"}\"}}]}}]}\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"id\":\"call_b\",\"type\":\"function\",\"function\":{\"name\":\"search_laws\",\"arguments\":\"{\\\"query\\\":\\\"доверенность ГК РФ\\\"}\"}}]}}]}\n"
+    );
+    let mut acc = SseAccumulator::default();
+    acc.push_bytes(sse.as_bytes(), "t-par", &mut |_| {});
+    acc.finish("t-par", &mut |_| {});
+    let (_, calls) = acc.into_parts();
+    assert_eq!(calls.len(), 2, "parallel Gemini calls without index must not merge into 1");
+    assert_eq!(calls[0].id, "call_a");
+    assert_eq!(calls[0].name, "web_search");
+    assert_eq!(calls[0].arguments, "{\"query\":\"цены доверенность\"}");
+    assert_eq!(
+        calls[0].extra_content.as_ref().and_then(|e| e["google"]["thought_signature"].as_str()),
+        Some("sig_first"),
+    );
+    assert_eq!(calls[1].id, "call_b");
+    assert_eq!(calls[1].name, "search_laws");
+    assert_eq!(calls[1].arguments, "{\"query\":\"доверенность ГК РФ\"}");
+}
+
+#[test]
+fn test_all_schemas_strictly_gemini_compliant() {
+    let mut all = crate::core::tools::tool_schemas_with_web(true);
+    if let Some(arr) = crate::core::vault::chat_tools::vault_tool_schemas().as_array() {
+        all.extend(arr.iter().cloned());
+    }
+    for s in &all {
+        let name = s["function"]["name"].as_str().unwrap_or("?");
+        let params = &s["function"]["parameters"];
+        let props = params.get("properties").and_then(Value::as_object);
+        assert!(props.is_some_and(|m| !m.is_empty()), "tool '{name}' has empty properties (rejected by Gemini)");
+        if let Some(req) = params.get("required").and_then(Value::as_array) {
+            assert!(!req.is_empty(), "tool '{name}' has empty required: [] (omit for Gemini)");
+        }
+    }
+}
+
+#[test]
+fn test_openai_messages_single_system_and_non_stream_fallback_parse() {
+    use crate::core::ai::openai_sse::{build_initial_messages, parse_non_stream_message};
+    use crate::core::ai::history::ChatMessageRecord;
+
+    let hist = vec![
+        ChatMessageRecord { id: "1".into(), thread_id: "t".into(), role: "user".into(), content: "Первый".into(), tool_calls: vec![], linked_doc_id: None, created_at: "".into() },
+        ChatMessageRecord { id: "2".into(), thread_id: "t".into(), role: "user".into(), content: "Повтор".into(), tool_calls: vec![], linked_doc_id: None, created_at: "".into() },
+        ChatMessageRecord { id: "3".into(), thread_id: "t".into(), role: "assistant".into(), content: "   ".into(), tool_calls: vec![], linked_doc_id: None, created_at: "".into() },
+    ];
+    let msgs = build_initial_messages("SYS", Some("CTX_DOC"), &hist, "Новый вопрос");
+    let sys_count = msgs.iter().filter(|m| m["role"] == "system").count();
+    assert_eq!(sys_count, 1, "Gemini requires a single merged system message");
+    assert!(msgs[0]["content"].as_str().unwrap_or("").contains("CTX_DOC"));
+    // No consecutive user messages or empty assistant messages
+    for win in msgs.windows(2) {
+        assert_ne!(win[0]["role"], win[1]["role"], "consecutive same-role messages rejected by Gemini");
+    }
+
+    let raw = serde_json::json!({
+        "choices": [{
+            "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [{
+                    "id": "call_ns_1",
+                    "type": "function",
+                    "extra_content": { "google": { "thought_signature": "sig_ns" } },
+                    "function": { "name": "web_search", "arguments": "{\"query\":\"доверенность\"}" }
+                }]
+            }
+        }]
+    });
+    let (txt, tcs) = parse_non_stream_message(&raw, "t1", &mut |_| {});
+    assert!(txt.is_empty());
+    assert_eq!(tcs.len(), 1);
+    assert_eq!(tcs[0].name, "web_search");
+    assert_eq!(tcs[0].extra_content.as_ref().and_then(|e| e["google"]["thought_signature"].as_str()), Some("sig_ns"));
+}
+
+#[test]
+fn test_gemini_native_detection_schema_conversion_and_thought_signature() {
+    use crate::core::ai::gemini_native::{
+        convert_openai_tools_to_gemini, extract_gemini_parts, is_google_gemini_endpoint,
+    };
+
+    assert!(is_google_gemini_endpoint("https://generativelanguage.googleapis.com/v1beta/openai/"));
+    assert!(!is_google_gemini_endpoint("https://api.openai.com/v1"));
+
+    let converted = convert_openai_tools_to_gemini(&crate::core::tools::tool_schemas_with_web(true));
+    let decls = converted[0]["functionDeclarations"].as_array().expect("functionDeclarations array");
+    assert!(decls.iter().any(|d| d["name"] == "web_search"));
+    for d in decls {
+        assert_eq!(d["parameters"]["type"].as_str(), Some("OBJECT"));
+        if let Some(req) = d["parameters"].get("required").and_then(Value::as_array) {
+            assert!(!req.is_empty());
+        }
+    }
+
+    let model_content = serde_json::json!({
+        "role": "model",
+        "parts": [
+            { "thought": true, "text": "Проверю тарифы через web_search" },
+            { "thoughtSignature": "opaque_sig_xyz", "functionCall": { "name": "web_search", "args": { "query": "цены доверенность" } } }
+        ]
+    });
+    let (thoughts, text, calls) = extract_gemini_parts(&model_content);
+    assert!(thoughts.contains("web_search"));
+    assert!(text.is_empty());
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].name, "web_search");
+    assert_eq!(model_content["parts"][1]["thoughtSignature"].as_str(), Some("opaque_sig_xyz"));
+}

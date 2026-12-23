@@ -12,7 +12,12 @@ pub fn vault_tool_schemas() -> Value {
             "function": {
                 "name": "list_vault_files",
                 "description": "Возвращает список доступных файлов в текущем ИИ-Архиве (имя, категория, страницы, флаг проверки).",
-                "parameters": { "type": "object", "properties": {}, "required": [] }
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "query": { "type": "string", "description": "Необязательный фильтр по имени файла" }
+                    }
+                }
             }
         },
         {

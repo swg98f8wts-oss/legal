@@ -1,10 +1,13 @@
-use std::time::Duration;
-
-use futures_util::StreamExt;
 use serde_json::{json, Value};
 
+use crate::core::ai::gemini_native::{
+    build_gemini_contents, call_gemini_native_round, convert_openai_tools_to_gemini,
+    extract_gemini_parts, is_google_gemini_endpoint, wrap_tool_response_object,
+};
 use crate::core::ai::history::{create_vault_thread, load_thread_messages, save_chat_message};
-use crate::core::ai::sse_parser::SseAccumulator;
+use crate::core::ai::openai_sse::{
+    build_assistant_tool_msg, build_initial_messages, build_streaming_client, send_completion_round,
+};
 use crate::core::ai::{AiConfig, AssistantTurn, StreamEventPayload, ToolTraceItem};
 use crate::core::vault::chat_tools::{execute_vault_tool, register_source_ref, vault_tool_schemas};
 use crate::core::vault::citations::{resolve_short_citations, SourceRef};
@@ -89,17 +92,17 @@ where
     let use_tools = total_chars > DIRECT_CONTEXT_CHAR_LIMIT;
 
     let mut refs: Vec<SourceRef> = Vec::new();
-    let mut system_content = VAULT_SYSTEM_PROMPT.to_string();
+    let mut ctx_note = String::new();
     if !use_tools {
-        system_content.push_str("\n\nМатериалы архива (используй номера S1, S2... для ссылок):\n");
+        ctx_note.push_str("Материалы архива (используй номера S1, S2... для ссылок):\n");
         for (ch, fname) in &scoped_chunks {
             let sid = register_source_ref(&mut refs, &ch.file_id, &ch.id, fname, &ch.location_label);
-            system_content.push_str(&format!("\n[{sid} | {fname}, {}]\n{}\n", ch.location_label, ch.content));
+            ctx_note.push_str(&format!("\n[{sid} | {fname}, {}]\n{}\n", ch.location_label, ch.content));
         }
     } else if let Ok(contents) = list_vault_contents(db, vault_id) {
-        system_content.push_str("\n\nФайлы в области анализа (вызывай search_vault_chunks и read_vault_file_chunks):\n");
+        ctx_note.push_str("Файлы в области анализа (вызывай search_vault_chunks и read_vault_file_chunks):\n");
         for f in contents.files.into_iter().filter(|f| file_ids.is_empty() || file_ids.iter().any(|id| id == &f.id)) {
-            system_content.push_str(&format!("- file_id={} | {} ({}, {} стр.)\n", f.id, f.filename, f.doc_category, f.page_count));
+            ctx_note.push_str(&format!("- file_id={} | {} ({}, {} стр.)\n", f.id, f.filename, f.doc_category, f.page_count));
         }
     }
 
@@ -109,57 +112,67 @@ where
         Some(id) => load_thread_messages(db, id)?,
         None => Vec::new(),
     };
-    let mut messages = vec![json!({ "role": "system", "content": system_content })];
-    for m in history.into_iter().rev().take(12).collect::<Vec<_>>().into_iter().rev() {
-        messages.push(json!({ "role": m.role, "content": m.content }));
-    }
-    messages.push(json!({ "role": "user", "content": prompt }));
-
-    let endpoint = format!("{}/chat/completions", cfg.base_url.trim_end_matches('/'));
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(120)).build().map_err(|e| AppError::Network(e.to_string()))?;
+    let client = build_streaming_client()?;
     let mut trace: Vec<ToolTraceItem> = Vec::new();
     let mut final_raw = String::new();
 
-    for _round in 0..6 {
-        let mut body = json!({ "model": cfg.model, "messages": messages, "stream": true, "temperature": 0.1 });
-        if use_tools {
-            body["tools"] = vault_tool_schemas();
-            body["tool_choice"] = json!("auto");
+    if is_google_gemini_endpoint(&cfg.base_url) {
+        let system_text = format!("{VAULT_SYSTEM_PROMPT}\n\n{ctx_note}");
+        let mut contents = build_gemini_contents(&history, prompt);
+        let gemini_tools = if use_tools {
+            vault_tool_schemas().as_array().map(|a| convert_openai_tools_to_gemini(a))
+        } else {
+            None
+        };
+        for _round in 0..6 {
+            let model_content = call_gemini_native_round(&client, cfg, &system_text, &contents, gemini_tools.as_ref()).await?;
+            let (thoughts, text, calls) = extract_gemini_parts(&model_content);
+            if !thoughts.is_empty() {
+                emit(StreamEventPayload::Reasoning { thread_id: stream_tid.clone(), delta: thoughts });
+            }
+            if calls.is_empty() {
+                if !text.is_empty() {
+                    emit(StreamEventPayload::Delta { thread_id: stream_tid.clone(), delta: text.clone() });
+                }
+                final_raw = text;
+                break;
+            }
+            contents.push(model_content);
+            let mut fn_parts = Vec::with_capacity(calls.len());
+            for call in calls {
+                let (out_json, summary, ok) = execute_vault_tool(db, vault_id, file_ids, &call.name, &call.args, &mut refs);
+                let item = ToolTraceItem { name: call.name.clone(), args: call.args, summary, ok };
+                emit(StreamEventPayload::ToolCall { thread_id: stream_tid.clone(), tool: item.clone() });
+                trace.push(item);
+                let val: Value = serde_json::from_str(&out_json).unwrap_or_else(|_| json!({ "result": out_json }));
+                fn_parts.push(json!({ "functionResponse": { "name": call.name, "response": wrap_tool_response_object(val) } }));
+            }
+            contents.push(json!({ "role": "user", "parts": fn_parts }));
         }
-        let resp = client.post(&endpoint).header("Authorization", format!("Bearer {}", cfg.api_key)).json(&body).send().await.map_err(|e| AppError::Network(e.to_string()))?;
-        if !resp.status().is_success() {
-            let status = resp.status();
-            let err_txt = resp.text().await.unwrap_or_default();
-            return Err(AppError::Network(format!("ИИ-провайдер вернул HTTP {status}: {err_txt}")));
-        }
+    } else {
+        let mut messages = build_initial_messages(VAULT_SYSTEM_PROMPT, Some(&ctx_note), &history, prompt);
+        let endpoint = format!("{}/chat/completions", cfg.base_url.trim_end_matches('/'));
+        let tools_val = if use_tools { Some(vault_tool_schemas()) } else { None };
+        for round in 0..6 {
+            let (text, pending_tools) = send_completion_round(
+                &client, &endpoint, &cfg.api_key, cfg.model.trim(), &messages, tools_val.as_ref(), &stream_tid, &mut emit,
+            ).await?;
+            if pending_tools.is_empty() {
+                final_raw = text;
+                break;
+            }
 
-        let mut acc = SseAccumulator::default();
-        let mut stream = resp.bytes_stream();
-        while let Some(chunk_res) = stream.next().await {
-            let bytes = chunk_res.map_err(|e| AppError::Network(e.to_string()))?;
-            acc.push_bytes(&bytes, &stream_tid, &mut emit);
-        }
-        acc.finish(&stream_tid, &mut emit);
+            let (assistant_msg, normalized_ids) = build_assistant_tool_msg(&text, &pending_tools, round);
+            messages.push(assistant_msg);
 
-        if acc.tool_calls.is_empty() {
-            final_raw = acc.content;
-            break;
-        }
-
-        let assistant_tcs: Vec<Value> = acc.tool_calls.values().map(|tc| {
-            let mut obj = json!({ "id": tc.id, "type": "function", "function": { "name": tc.name, "arguments": tc.arguments } });
-            if let Some(extra) = &tc.extra_content { obj["extra_content"] = extra.clone(); }
-            obj
-        }).collect();
-        messages.push(json!({ "role": "assistant", "content": if acc.content.is_empty() { Value::Null } else { json!(acc.content) }, "tool_calls": assistant_tcs }));
-
-        for tc in acc.tool_calls.values() {
-            let parsed_args: Value = serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
-            let (out_json, summary, ok) = execute_vault_tool(db, vault_id, file_ids, &tc.name, &parsed_args, &mut refs);
-            let item = ToolTraceItem { name: tc.name.clone(), args: parsed_args, summary, ok };
-            emit(StreamEventPayload::ToolCall { thread_id: stream_tid.clone(), tool: item.clone() });
-            trace.push(item);
-            messages.push(json!({ "role": "tool", "tool_call_id": tc.id, "content": out_json }));
+            for (tc, cid) in pending_tools.into_iter().zip(normalized_ids.into_iter()) {
+                let parsed_args: Value = serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
+                let (out_json, summary, ok) = execute_vault_tool(db, vault_id, file_ids, &tc.name, &parsed_args, &mut refs);
+                let item = ToolTraceItem { name: tc.name.clone(), args: parsed_args, summary, ok };
+                emit(StreamEventPayload::ToolCall { thread_id: stream_tid.clone(), tool: item.clone() });
+                trace.push(item);
+                messages.push(json!({ "role": "tool", "tool_call_id": cid, "name": tc.name, "content": out_json }));
+            }
         }
     }
 

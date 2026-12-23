@@ -1,3 +1,4 @@
+pub mod gemini_native;
 pub mod history;
 pub mod local_agent;
 pub mod local_deep;

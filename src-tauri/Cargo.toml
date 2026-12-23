@@ -1,6 +1,6 @@
 [package]
 name = "legal"
-version = "0.6.0"
+version = "0.6.1"
 description = "Legal — Local-First Desktop LegalTech Workspace"
 authors = ["Legal"]
 edition = "2021"
