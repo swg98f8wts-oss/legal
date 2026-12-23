@@ -122,7 +122,7 @@ export function SettingsView() {
         ai={settings.ai}
         saving={saving}
         onChange={(ai) => updateSettings({ ...settingsRef.current, ai })}
-        onSave={() => void persist(settingsRef.current)}
+        onSave={(silent = false) => void persist(settingsRef.current, !silent)}
       />
 
       <SettingsLegalDbSection

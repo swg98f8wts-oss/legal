@@ -1,7 +1,11 @@
+use std::time::Duration;
+
 use serde_json::{json, Map, Value};
 
 use crate::core::ai::history::{ensure_thread, load_thread_messages, save_chat_message, ChatMessageRecord};
-use crate::core::ai::openai_sse::{build_streaming_client, map_http_status_error};
+use crate::core::ai::openai_sse::{
+    build_streaming_client, map_http_status_error_with_ctx, parse_retry_after_secs,
+};
 use crate::core::ai::{
     build_context_note, AiConfig, AssistantTurn, ChatContext, StreamEventPayload, ToolTraceItem,
 };
@@ -153,22 +157,37 @@ pub async fn call_gemini_native_round(
     if let Some(tools) = gemini_tools {
         body["tools"] = tools.clone();
     }
-    let resp = client
-        .post(&url)
-        .header("x-goog-api-key", cfg.api_key.trim())
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| AppError::Network(format!("Сбой соединения с Gemini API: {e}")))?;
-    if !resp.status().is_success() {
-        let status = resp.status();
-        return Err(map_http_status_error(status, &resp.text().await.unwrap_or_default()));
+    for attempt in 0..3usize {
+        let resp = client
+            .post(&url)
+            .header("x-goog-api-key", cfg.api_key.trim())
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| AppError::Network(format!("Сбой соединения с Gemini API: {e}")))?;
+        if resp.status().as_u16() == 429 {
+            let retry_hdr = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(str::to_string);
+            let err_body = resp.text().await.unwrap_or_default();
+            let lower = err_body.to_ascii_lowercase();
+            let permanent = lower.contains("limit: 0") || lower.contains("insufficient_quota") || lower.contains("billing");
+            if attempt < 2 && !permanent {
+                let wait = parse_retry_after_secs(retry_hdr.as_deref(), attempt);
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                continue;
+            }
+            return Err(map_http_status_error_with_ctx(reqwest::StatusCode::TOO_MANY_REQUESTS, &err_body, &url, clean_model));
+        }
+        if !resp.status().is_success() {
+            let status = resp.status();
+            return Err(map_http_status_error_with_ctx(status, &resp.text().await.unwrap_or_default(), &url, clean_model));
+        }
+        let parsed: Value = resp.json().await.map_err(|e| AppError::Network(format!("Некорректный JSON Gemini: {e}")))?;
+        return parsed
+            .pointer("/candidates/0/content")
+            .cloned()
+            .ok_or_else(|| AppError::Network("Gemini вернул пустой ответ без candidates[0].content".into()));
     }
-    let parsed: Value = resp.json().await.map_err(|e| AppError::Network(format!("Некорректный JSON Gemini: {e}")))?;
-    parsed
-        .pointer("/candidates/0/content")
-        .cloned()
-        .ok_or_else(|| AppError::Network("Gemini вернул пустой ответ без candidates[0].content".into()))
+    Err(AppError::Network("Превышен лимит повторных попыток к Gemini API (HTTP 429)".into()))
 }
 
 pub fn wrap_tool_response_object(val: Value) -> Value {

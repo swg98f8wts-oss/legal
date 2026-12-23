@@ -8,7 +8,7 @@ interface SettingsAiSectionProps {
   ai: AiConfig;
   saving: boolean;
   onChange: (next: AiConfig) => void;
-  onSave: () => void;
+  onSave: (silent?: boolean) => void;
 }
 
 const AI_MODES = [
@@ -21,6 +21,7 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function handleTest() {
+    onSave(true);
     setTesting(true);
     setTestResult(null);
     try {
@@ -45,7 +46,10 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
           <button
             key={opt.value}
             type="button"
-            onClick={() => onChange({ ...ai, mode: opt.value })}
+            onClick={() => {
+              onChange({ ...ai, mode: opt.value });
+              onSave(true);
+            }}
             className={[
               "h-7 cursor-pointer rounded-[4px] px-3 text-[13px] transition-colors duration-[var(--duration-fast)]",
               ai.mode === opt.value
@@ -66,6 +70,7 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
               aria-label="Base URL ИИ"
               value={ai.base_url}
               onChange={(e) => onChange({ ...ai, base_url: e.target.value })}
+              onBlur={() => onSave(true)}
               placeholder="https://api.openai.com/v1"
             />
           </label>
@@ -77,6 +82,7 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
                 type="password"
                 value={ai.api_key}
                 onChange={(e) => onChange({ ...ai, api_key: e.target.value })}
+                onBlur={() => onSave(true)}
                 placeholder="sk-..."
               />
             </label>
@@ -86,6 +92,7 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
                 aria-label="Модель"
                 value={ai.model}
                 onChange={(e) => onChange({ ...ai, model: e.target.value })}
+                onBlur={() => onSave(true)}
                 placeholder="gpt-4o-mini"
               />
             </label>
@@ -94,7 +101,7 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
       )}
 
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <Button size="sm" variant="primary" disabled={saving} onClick={onSave}>
+        <Button size="sm" variant="primary" disabled={saving} onClick={() => onSave(false)}>
           Сохранить
         </Button>
         <Button size="sm" variant="secondary" disabled={testing} onClick={() => void handleTest()}>

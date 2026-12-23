@@ -110,10 +110,11 @@ async fn spawn_status_server(status_line: &'static str, body: &'static str) -> S
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let addr = listener.local_addr().expect("local addr");
     tokio::spawn(async move {
-        if let Ok((mut sock, _)) = listener.accept().await {
+        for _ in 0..4 {
+            let Ok((mut sock, _)) = listener.accept().await else { break; };
             let mut buf = [0u8; 2048];
             let _ = sock.read(&mut buf).await;
-            let resp = format!("HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            let resp = format!("HTTP/1.1 {status_line}\r\nRetry-After: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             let _ = sock.write_all(resp.as_bytes()).await;
         }
     });

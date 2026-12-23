@@ -293,3 +293,26 @@ fn test_gemini_native_detection_schema_conversion_and_thought_signature() {
     assert_eq!(calls[0].name, "web_search");
     assert_eq!(model_content["parts"][1]["thoughtSignature"].as_str(), Some("opaque_sig_xyz"));
 }
+
+#[test]
+fn test_http_429_preserves_provider_reason_and_parses_retry_after() {
+    use crate::core::ai::openai_sse::{map_http_status_error_with_ctx, parse_retry_after_secs};
+
+    let body = r#"{"error":{"code":429,"message":"You exceeded your current quota, limit: 0","status":"RESOURCE_EXHAUSTED"}}"#;
+    let err = map_http_status_error_with_ctx(
+        reqwest::StatusCode::TOO_MANY_REQUESTS,
+        body,
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini:generateContent",
+        "gemini-test",
+    );
+    let msg = err.to_string();
+    assert!(msg.contains("HTTP 429"));
+    assert!(msg.contains("generativelanguage.googleapis.com"));
+    assert!(msg.contains("gemini-test"));
+    assert!(msg.contains("exceeded your current quota"));
+
+    assert_eq!(parse_retry_after_secs(Some("3"), 0), 3);
+    assert_eq!(parse_retry_after_secs(Some("99"), 0), 10);
+    assert_eq!(parse_retry_after_secs(None, 0), 2);
+    assert_eq!(parse_retry_after_secs(None, 1), 5);
+}

@@ -34,14 +34,61 @@ pub fn build_ping_client() -> Result<reqwest::Client, AppError> {
         .map_err(|e| AppError::Network(format!("Не удалось создать HTTP-клиент ИИ: {e}")))
 }
 
-pub fn map_http_status_error(status: reqwest::StatusCode, body: &str) -> AppError {
-    let code = status.as_u16();
-    match code {
-        401 | 403 => AppError::Network(format!("Ошибка авторизации ИИ-провайдера (HTTP {code}): проверьте API-ключ в Настройках.")),
-        429 => AppError::Network("Превышен лимит запросов к ИИ-провайдеру (HTTP 429): повторите попытку позже.".into()),
-        500..=599 => AppError::Network(format!("Сервер ИИ-провайдера временно недоступен (HTTP {code}): повторите попытку позже.")),
-        _ => AppError::Network(format!("ИИ-провайдер вернул HTTP {code}: {}", body.trim().chars().take(500).collect::<String>())),
+fn extract_host(url: &str) -> String {
+    let stripped = url.trim().trim_start_matches("https://").trim_start_matches("http://");
+    stripped.split('/').next().unwrap_or("").to_string()
+}
+
+fn extract_provider_error_detail(body: &str) -> String {
+    if let Ok(v) = serde_json::from_str::<Value>(body.trim()) {
+        let msg = v.pointer("/error/message")
+            .or_else(|| v.pointer("/0/error/message"))
+            .or_else(|| v.pointer("/message"))
+            .or_else(|| v.pointer("/detail"))
+            .and_then(Value::as_str);
+        if let Some(m) = msg.map(str::trim).filter(|s| !s.is_empty()) {
+            return m.chars().take(260).collect();
+        }
     }
+    body.trim().chars().take(260).collect()
+}
+
+pub fn parse_retry_after_secs(header_val: Option<&str>, attempt: usize) -> u64 {
+    if let Some(raw) = header_val.map(str::trim) {
+        if let Ok(sec) = raw.parse::<u64>() {
+            return sec.clamp(1, 10);
+        }
+    }
+    if attempt == 0 { 2 } else { 5 }
+}
+
+fn is_permanent_zero_quota(body: &str) -> bool {
+    let lower = body.to_ascii_lowercase();
+    lower.contains("limit: 0") || lower.contains("insufficient_quota") || lower.contains("billing")
+}
+
+pub fn map_http_status_error_with_ctx(status: reqwest::StatusCode, body: &str, url: &str, model: &str) -> AppError {
+    let code = status.as_u16();
+    let host = extract_host(url);
+    let ctx = if !host.is_empty() && !model.trim().is_empty() {
+        format!(" [{host} / {}]", model.trim())
+    } else if !host.is_empty() {
+        format!(" [{host}]")
+    } else {
+        String::new()
+    };
+    let detail = extract_provider_error_detail(body);
+    let suffix = if detail.is_empty() { String::new() } else { format!(" — {detail}") };
+    match code {
+        401 | 403 => AppError::Network(format!("Ошибка авторизации ИИ-провайдера (HTTP {code}){ctx}: проверьте API-ключ в Настройках{suffix}")),
+        429 => AppError::Network(format!("Превышен лимит запросов к ИИ-провайдеру (HTTP 429){ctx}{suffix}")),
+        500..=599 => AppError::Network(format!("Сервер ИИ-провайдера временно недоступен (HTTP {code}){ctx}{suffix}")),
+        _ => AppError::Network(format!("ИИ-провайдер вернул HTTP {code}{ctx}: {}", body.trim().chars().take(420).collect::<String>())),
+    }
+}
+
+pub fn map_http_status_error(status: reqwest::StatusCode, body: &str) -> AppError {
+    map_http_status_error_with_ctx(status, body, "", "")
 }
 
 /// Builds a Gemini/OpenAI-strict message list: a single merged `system` prompt,
@@ -139,36 +186,64 @@ where
         b
     };
 
-    let mut req = client.post(endpoint).json(&build_body(true));
-    if !api_key.trim().is_empty() { req = req.bearer_auth(api_key.trim()); }
-    let resp = req.send().await.map_err(|e| AppError::Network(format!("Сбой соединения с ИИ-провайдером: {e}")))?;
+    let mut last_429_body: Option<String> = None;
+    for attempt in 0..3usize {
+        let mut req = client.post(endpoint).json(&build_body(true));
+        if !api_key.trim().is_empty() { req = req.bearer_auth(api_key.trim()); }
+        let resp = match req.send().await {
+            Ok(r) => r,
+            Err(e) => {
+                if let Some(prev) = last_429_body {
+                    return Err(map_http_status_error_with_ctx(reqwest::StatusCode::TOO_MANY_REQUESTS, &prev, endpoint, model));
+                }
+                return Err(AppError::Network(format!("Сбой соединения с ИИ-провайдером: {e}")));
+            }
+        };
 
-    if resp.status().as_u16() == 400 {
-        let first_err = resp.text().await.unwrap_or_default();
-        let mut fallback = client.post(endpoint).json(&build_body(false));
-        if !api_key.trim().is_empty() { fallback = fallback.bearer_auth(api_key.trim()); }
-        let fb_resp = fallback.send().await.map_err(|e| AppError::Network(format!("Сбой соединения с ИИ-провайдером: {e}")))?;
-        if !fb_resp.status().is_success() {
-            let status = fb_resp.status();
-            let fb_body = fb_resp.text().await.unwrap_or(first_err);
-            return Err(map_http_status_error(status, &fb_body));
+        if resp.status().as_u16() == 429 {
+            let retry_hdr = resp.headers().get("retry-after").and_then(|v| v.to_str().ok()).map(str::to_string);
+            let body = resp.text().await.unwrap_or_default();
+            if attempt < 2 && !is_permanent_zero_quota(&body) {
+                last_429_body = Some(body);
+                let wait = parse_retry_after_secs(retry_hdr.as_deref(), attempt);
+                emit(StreamEventPayload::Reasoning {
+                    thread_id: thread_id.to_string(),
+                    delta: format!("Лимит частоты провайдера (HTTP 429), повтор через {wait} сек...\n"),
+                });
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                continue;
+            }
+            return Err(map_http_status_error_with_ctx(reqwest::StatusCode::TOO_MANY_REQUESTS, &body, endpoint, model));
         }
-        let parsed: Value = fb_resp.json().await.map_err(|e| AppError::Network(format!("Некорректный JSON ответа ИИ: {e}")))?;
-        return Ok(parse_non_stream_message(&parsed, thread_id, emit));
-    }
 
-    if !resp.status().is_success() {
-        let status = resp.status();
-        return Err(map_http_status_error(status, &resp.text().await.unwrap_or_default()));
-    }
+        if resp.status().as_u16() == 400 {
+            let first_err = resp.text().await.unwrap_or_default();
+            let mut fallback = client.post(endpoint).json(&build_body(false));
+            if !api_key.trim().is_empty() { fallback = fallback.bearer_auth(api_key.trim()); }
+            let fb_resp = fallback.send().await.map_err(|e| AppError::Network(format!("Сбой соединения с ИИ-провайдером: {e}")))?;
+            if !fb_resp.status().is_success() {
+                let status = fb_resp.status();
+                let fb_body = fb_resp.text().await.unwrap_or(first_err);
+                return Err(map_http_status_error_with_ctx(status, &fb_body, endpoint, model));
+            }
+            let parsed: Value = fb_resp.json().await.map_err(|e| AppError::Network(format!("Некорректный JSON ответа ИИ: {e}")))?;
+            return Ok(parse_non_stream_message(&parsed, thread_id, emit));
+        }
 
-    let (mut acc, mut stream) = (SseAccumulator::default(), resp.bytes_stream());
-    while let Some(chunk) = stream.next().await {
-        let bytes = chunk.map_err(|e| AppError::Network(format!("Обрыв SSE-потока ИИ: {e}")))?;
-        acc.push_bytes(&bytes, thread_id, emit);
+        if !resp.status().is_success() {
+            let status = resp.status();
+            return Err(map_http_status_error_with_ctx(status, &resp.text().await.unwrap_or_default(), endpoint, model));
+        }
+
+        let (mut acc, mut stream) = (SseAccumulator::default(), resp.bytes_stream());
+        while let Some(chunk) = stream.next().await {
+            let bytes = chunk.map_err(|e| AppError::Network(format!("Обрыв SSE-потока ИИ: {e}")))?;
+            acc.push_bytes(&bytes, thread_id, emit);
+        }
+        acc.finish(thread_id, emit);
+        return Ok(acc.into_parts());
     }
-    acc.finish(thread_id, emit);
-    Ok(acc.into_parts())
+    Err(AppError::Network("Превышен лимит повторных попыток к ИИ-провайдеру (HTTP 429)".into()))
 }
 
 pub async fn test_ai_connection(cfg: &AiConfig) -> Result<String, AppError> {
