@@ -98,7 +98,6 @@ export function DocAiPanel({
           use_practice: true,
           use_files: true,
           use_web: useWeb,
-          allow_web_search: useWeb,
           request_id: reqId,
         },
       });

@@ -200,7 +200,6 @@ export function useChatSession() {
           use_practice: sources.practice,
           use_files: sources.files,
           use_web: sources.web,
-          allow_web_search: sources.web,
           request_id: reqId,
         },
       });

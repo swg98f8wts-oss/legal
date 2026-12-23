@@ -46,7 +46,34 @@ fn default_true() -> bool {
     true
 }
 
+#[derive(Debug, Clone, Deserialize)]
+struct ChatContextWire {
+    pub client_id: Option<String>,
+    #[serde(default)]
+    pub attached_file_ids: Vec<String>,
+    pub active_doc_id: Option<String>,
+    #[serde(default)]
+    pub deep_research: bool,
+    #[serde(default)]
+    pub document_text: Option<String>,
+    #[serde(default)]
+    pub selected_text: Option<String>,
+    #[serde(default = "default_true")]
+    pub use_codes: bool,
+    #[serde(default = "default_true")]
+    pub use_practice: bool,
+    #[serde(default = "default_true")]
+    pub use_files: bool,
+    #[serde(default)]
+    pub use_web: Option<bool>,
+    #[serde(default)]
+    pub allow_web_search: Option<bool>,
+    #[serde(default)]
+    pub request_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(from = "ChatContextWire")]
 pub struct ChatContext {
     pub client_id: Option<String>,
     #[serde(default)]
@@ -64,10 +91,28 @@ pub struct ChatContext {
     pub use_practice: bool,
     #[serde(default = "default_true")]
     pub use_files: bool,
-    #[serde(default, alias = "allow_web_search")]
+    #[serde(default)]
     pub use_web: bool,
     #[serde(default)]
     pub request_id: Option<String>,
+}
+
+impl From<ChatContextWire> for ChatContext {
+    fn from(w: ChatContextWire) -> Self {
+        Self {
+            client_id: w.client_id,
+            attached_file_ids: w.attached_file_ids,
+            active_doc_id: w.active_doc_id,
+            deep_research: w.deep_research,
+            document_text: w.document_text,
+            selected_text: w.selected_text,
+            use_codes: w.use_codes,
+            use_practice: w.use_practice,
+            use_files: w.use_files,
+            use_web: w.use_web.or(w.allow_web_search).unwrap_or(false),
+            request_id: w.request_id,
+        }
+    }
 }
 
 impl Default for ChatContext {

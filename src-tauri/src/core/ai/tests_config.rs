@@ -84,6 +84,25 @@ fn test_chat_context_backward_compat_defaults() {
     assert!(!custom.use_files);
     assert!(!custom.use_web);
     assert_eq!(custom.request_id.as_deref(), Some("req-42"));
+
+    // Sending both use_web and legacy allow_web_search together must never fail with duplicate field
+    let both: ChatContext = serde_json::from_value(json!({
+        "use_codes": true,
+        "use_practice": true,
+        "use_files": true,
+        "use_web": true,
+        "allow_web_search": true,
+        "request_id": "req-both"
+    }))
+    .expect("both use_web and allow_web_search together");
+    assert!(both.use_web);
+
+    let prefer_new: ChatContext = serde_json::from_value(json!({
+        "use_web": false,
+        "allow_web_search": true
+    }))
+    .expect("use_web overrides legacy allow_web_search");
+    assert!(!prefer_new.use_web);
 }
 
 #[test]
