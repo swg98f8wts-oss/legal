@@ -59,6 +59,7 @@ impl Database {
             conn.execute_batch(schema::CORE_TABLES_SQL)?;
             conn.execute_batch(schema_fts::FTS_SCHEMA_SQL)?;
             ensure_chat_thread_vault_columns(conn)?;
+            ensure_chat_message_reasoning_column(conn)?;
             Ok(())
         })
     }
@@ -111,5 +112,20 @@ fn ensure_chat_thread_vault_columns(conn: &Connection) -> Result<(), AppError> {
         "CREATE INDEX IF NOT EXISTS idx_chat_threads_vault ON chat_threads(vault_id, updated_at)",
         [],
     )?;
+    Ok(())
+}
+
+fn ensure_chat_message_reasoning_column(conn: &Connection) -> Result<(), AppError> {
+    let mut stmt = conn.prepare("PRAGMA table_info(chat_messages)")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .collect();
+    if !cols.iter().any(|c| c == "reasoning") {
+        conn.execute(
+            "ALTER TABLE chat_messages ADD COLUMN reasoning TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
     Ok(())
 }

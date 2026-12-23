@@ -1,3 +1,5 @@
+pub mod cancel;
+pub mod config;
 pub mod gemini_native;
 pub mod history;
 pub mod local_agent;
@@ -5,6 +7,10 @@ pub mod local_deep;
 pub mod local_review;
 pub mod openai_sse;
 pub mod sse_parser;
+pub mod types;
+
+#[cfg(test)]
+mod tests_config;
 
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
@@ -12,14 +18,24 @@ use serde_json::Value;
 
 use crate::db::Database;
 
+pub use cancel::{CancelGuard, CancelRx, CancellationRegistry};
+pub use config::{AiConfig, ProviderKind, SavedProviderProfile, WebSearchConfig, WebSearchProvider};
 pub use history::{
     delete_chat_thread, ensure_thread, list_chat_threads, load_thread_messages, save_chat_message,
-    ChatMessageRecord, ChatThreadRecord,
+    save_chat_message_with_reasoning, ChatMessageRecord, ChatThreadRecord,
 };
 pub use local_agent::run_local_agent;
 pub use openai_sse::{stream_openai_with_emitter, test_ai_connection};
+pub use types::{
+    CanonicalMessage, CanonicalPart, CanonicalRole, ProviderRequest, ProviderResponse,
+    ProviderStreamEvent, ToolSpec,
+};
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChatContext {
     pub client_id: Option<String>,
     #[serde(default)]
@@ -31,8 +47,34 @@ pub struct ChatContext {
     pub document_text: Option<String>,
     #[serde(default)]
     pub selected_text: Option<String>,
+    #[serde(default = "default_true")]
+    pub use_codes: bool,
+    #[serde(default = "default_true")]
+    pub use_practice: bool,
+    #[serde(default = "default_true")]
+    pub use_files: bool,
+    #[serde(default, alias = "allow_web_search")]
+    pub use_web: bool,
     #[serde(default)]
-    pub allow_web_search: bool,
+    pub request_id: Option<String>,
+}
+
+impl Default for ChatContext {
+    fn default() -> Self {
+        Self {
+            client_id: None,
+            attached_file_ids: Vec::new(),
+            active_doc_id: None,
+            deep_research: false,
+            document_text: None,
+            selected_text: None,
+            use_codes: true,
+            use_practice: true,
+            use_files: true,
+            use_web: false,
+            request_id: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,6 +99,8 @@ pub struct AssistantTurn {
     pub user_message_id: String,
     pub assistant_message_id: String,
     pub content: String,
+    #[serde(default)]
+    pub reasoning: String,
     pub tool_calls: Vec<ToolTraceItem>,
     pub linked_doc_id: Option<String>,
     pub rollback_version_id: Option<String>,
@@ -65,31 +109,36 @@ pub struct AssistantTurn {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AiConfig {
-    pub mode: String,
-    pub base_url: String,
-    pub api_key: String,
-    pub model: String,
-}
-
-impl Default for AiConfig {
-    fn default() -> Self {
-        Self {
-            mode: "local_demo".to_string(),
-            base_url: "https://api.openai.com/v1".to_string(),
-            api_key: String::new(),
-            model: "gpt-4o-mini".to_string(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StreamEventPayload {
-    Delta { thread_id: String, delta: String },
-    Reasoning { thread_id: String, delta: String },
-    ToolCall { thread_id: String, tool: ToolTraceItem },
-    Done { turn: AssistantTurn },
+    Delta {
+        thread_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        request_id: Option<String>,
+        delta: String,
+    },
+    ResetDelta {
+        thread_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        request_id: Option<String>,
+    },
+    Reasoning {
+        thread_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        request_id: Option<String>,
+        delta: String,
+    },
+    ToolCall {
+        thread_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        request_id: Option<String>,
+        tool: ToolTraceItem,
+    },
+    Done {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        request_id: Option<String>,
+        turn: AssistantTurn,
+    },
 }
 
 /// Builds a concise Russian context note from `ChatContext` (active client, doc, attached files) for OpenAI prompts.

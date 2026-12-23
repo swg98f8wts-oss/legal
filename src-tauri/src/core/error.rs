@@ -20,6 +20,9 @@ pub enum AppError {
     #[error("Network error: {0}")]
     Network(String),
 
+    #[error("Cancelled: {0}")]
+    Cancelled(String),
+
     #[error("PDF document does not contain a text layer: {0}")]
     PdfNoTextLayer(String),
 

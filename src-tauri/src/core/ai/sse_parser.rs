@@ -126,7 +126,7 @@ impl SseAccumulator {
                     self.in_think = false;
                     if !chunk.is_empty() {
                         self.reasoning.push_str(&chunk);
-                        emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), delta: chunk });
+                        emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), request_id: None, delta: chunk });
                     }
                     continue;
                 }
@@ -135,7 +135,7 @@ impl SseAccumulator {
                 if emit_len > 0 {
                     let chunk: String = self.think_buf.drain(..emit_len).collect();
                     self.reasoning.push_str(&chunk);
-                    emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), delta: chunk });
+                    emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), request_id: None, delta: chunk });
                 }
                 break;
             } else {
@@ -149,7 +149,7 @@ impl SseAccumulator {
                     self.in_think = true;
                     if !chunk.is_empty() {
                         self.content.push_str(&chunk);
-                        emit(StreamEventPayload::Delta { thread_id: thread_id.to_string(), delta: chunk });
+                        emit(StreamEventPayload::Delta { thread_id: thread_id.to_string(), request_id: None, delta: chunk });
                     }
                     continue;
                 }
@@ -158,7 +158,7 @@ impl SseAccumulator {
                 if emit_len > 0 {
                     let chunk: String = self.think_buf.drain(..emit_len).collect();
                     self.content.push_str(&chunk);
-                    emit(StreamEventPayload::Delta { thread_id: thread_id.to_string(), delta: chunk });
+                    emit(StreamEventPayload::Delta { thread_id: thread_id.to_string(), request_id: None, delta: chunk });
                 }
                 break;
             }
@@ -235,6 +235,7 @@ impl SseAccumulator {
                 self.reasoning.push_str(thought);
                 emit(StreamEventPayload::Reasoning {
                     thread_id: thread_id.to_string(),
+                    request_id: None,
                     delta: thought.to_string(),
                 });
             }
@@ -296,16 +297,16 @@ where
 
     if let Some(thought) = msg.get("reasoning_content").or_else(|| msg.get("reasoning")).and_then(Value::as_str) {
         if !thought.is_empty() {
-            emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), delta: thought.to_string() });
+            emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), request_id: None, delta: thought.to_string() });
         }
     }
     let raw_text = msg.get("content").and_then(Value::as_str).unwrap_or("");
     let (inline_thought, text) = split_think_tags(raw_text);
     if !inline_thought.is_empty() {
-        emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), delta: inline_thought });
+        emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), request_id: None, delta: inline_thought });
     }
     if !text.is_empty() {
-        emit(StreamEventPayload::Delta { thread_id: thread_id.to_string(), delta: text.clone() });
+        emit(StreamEventPayload::Delta { thread_id: thread_id.to_string(), request_id: None, delta: text.clone() });
     }
     let msg_extra = msg.get("extra_content").filter(|v| !v.is_null());
     let calls = msg

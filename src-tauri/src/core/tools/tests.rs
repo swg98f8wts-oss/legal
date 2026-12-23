@@ -131,7 +131,7 @@ async fn test_openai_error_handling_preserves_thread() {
     for (status_line, expect_code) in [("401 Unauthorized", "401"), ("429 Too Many Requests", "429")] {
         let cfg = AiConfig {
             mode: "openai".into(), base_url: spawn_status_server(status_line, r#"{"error":{"message":"fail"}}"#).await,
-            api_key: "sk-invalid".into(), model: "gpt-4o-mini".into(),
+            api_key: "sk-invalid".into(), model: "gpt-4o-mini".into(), ..AiConfig::default()
         };
         let mut events: Vec<Value> = Vec::new();
         let err = stream_openai_with_emitter(&db, &cfg, Some(&initial.thread_id), "Проверь срок давности", &ChatContext::default(), |ev| {

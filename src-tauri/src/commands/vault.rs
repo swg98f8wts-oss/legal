@@ -162,10 +162,10 @@ pub async fn send_vault_chat_message(
     } else {
         let turn = run_local_vault_chat(&state.db, &request.vault_id, request.thread_id.as_deref(), &request.file_ids, prompt)?;
         for tc in &turn.tool_calls {
-            let _ = app.emit("vault:chat_stream", &StreamEventPayload::ToolCall { thread_id: turn.thread_id.clone(), tool: tc.clone() });
+            let _ = app.emit("vault:chat_stream", &StreamEventPayload::ToolCall { thread_id: turn.thread_id.clone(), request_id: None, tool: tc.clone() });
         }
-        let _ = app.emit("vault:chat_stream", &StreamEventPayload::Delta { thread_id: turn.thread_id.clone(), delta: turn.content.clone() });
-        let _ = app.emit("vault:chat_stream", &StreamEventPayload::Done { turn: turn.clone() });
+        let _ = app.emit("vault:chat_stream", &StreamEventPayload::Delta { thread_id: turn.thread_id.clone(), request_id: None, delta: turn.content.clone() });
+        let _ = app.emit("vault:chat_stream", &StreamEventPayload::Done { request_id: None, turn: turn.clone() });
         Ok(turn)
     }
 }

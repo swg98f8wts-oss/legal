@@ -150,5 +150,5 @@ pub fn run_local_agent(db: &Database, thread_id: Option<&str>, prompt: &str, ctx
     };
 
     let assistant_msg_id = save_chat_message(db, &tid, "assistant", &reply, &traces, linked_doc_id.as_deref())?;
-    Ok(AssistantTurn { thread_id: tid, user_message_id: user_msg_id, assistant_message_id: assistant_msg_id, content: reply, tool_calls: traces, linked_doc_id, rollback_version_id, doc_edit })
+    Ok(AssistantTurn { thread_id: tid, user_message_id: user_msg_id, assistant_message_id: assistant_msg_id, content: reply, reasoning: String::new(), tool_calls: traces, linked_doc_id, rollback_version_id, doc_edit })
 }

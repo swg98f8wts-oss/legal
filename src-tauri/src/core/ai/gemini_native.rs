@@ -221,7 +221,7 @@ where
         None => Vec::new(),
     };
     let client = build_streaming_client()?;
-    let gemini_tools = convert_openai_tools_to_gemini(&tool_schemas_with_web(ctx.allow_web_search));
+    let gemini_tools = convert_openai_tools_to_gemini(&tool_schemas_with_web(ctx.use_web));
     let system_text = match build_context_note(db, ctx) {
         Some(note) => format!("{SYSTEM_PROMPT}\n\n{note}"),
         None => SYSTEM_PROMPT.to_string(),
@@ -235,11 +235,11 @@ where
         let (inline_thought, text) = split_think_tags(&raw_text);
         let combined_thoughts = [thoughts.trim(), inline_thought.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
         if !combined_thoughts.is_empty() {
-            emit(StreamEventPayload::Reasoning { thread_id: pending_tid.clone(), delta: combined_thoughts });
+            emit(StreamEventPayload::Reasoning { thread_id: pending_tid.clone(), request_id: ctx.request_id.clone(), delta: combined_thoughts });
         }
         if calls.is_empty() {
             if !text.is_empty() {
-                emit(StreamEventPayload::Delta { thread_id: pending_tid.clone(), delta: text.clone() });
+                emit(StreamEventPayload::Delta { thread_id: pending_tid.clone(), request_id: ctx.request_id.clone(), delta: text.clone() });
             }
             final_text = text;
             break;
@@ -275,7 +275,7 @@ where
                 Err(err) => (json!({ "error": err.to_string() }), false, err.to_string()),
             };
             let item = ToolTraceItem { name: call.name.clone(), args: call.args, summary, ok };
-            emit(StreamEventPayload::ToolCall { thread_id: pending_tid.clone(), tool: item.clone() });
+            emit(StreamEventPayload::ToolCall { thread_id: pending_tid.clone(), request_id: ctx.request_id.clone(), tool: item.clone() });
             traces.push(item);
             fn_response_parts.push(json!({ "functionResponse": { "name": call.name, "response": resp_obj } }));
         }
@@ -289,10 +289,10 @@ where
             let (inline_thought, clean) = split_think_tags(&raw_text);
             let combined_thoughts = [thoughts.trim(), inline_thought.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
             if !combined_thoughts.is_empty() {
-                emit(StreamEventPayload::Reasoning { thread_id: pending_tid.clone(), delta: combined_thoughts });
+                emit(StreamEventPayload::Reasoning { thread_id: pending_tid.clone(), request_id: ctx.request_id.clone(), delta: combined_thoughts });
             }
             if !clean.is_empty() {
-                emit(StreamEventPayload::Delta { thread_id: pending_tid.clone(), delta: clean.clone() });
+                emit(StreamEventPayload::Delta { thread_id: pending_tid.clone(), request_id: ctx.request_id.clone(), delta: clean.clone() });
                 final_text = clean;
             }
         }
@@ -306,8 +306,8 @@ where
     let assistant_msg_id = save_chat_message(db, &tid, "assistant", &final_text, &traces, linked_doc_id.as_deref())?;
     let turn = AssistantTurn {
         thread_id: tid, user_message_id: user_msg_id, assistant_message_id: assistant_msg_id,
-        content: final_text, tool_calls: traces, linked_doc_id, rollback_version_id, doc_edit: None,
+        content: final_text, reasoning: String::new(), tool_calls: traces, linked_doc_id, rollback_version_id, doc_edit: None,
     };
-    emit(StreamEventPayload::Done { turn: turn.clone() });
+    emit(StreamEventPayload::Done { request_id: ctx.request_id.clone(), turn: turn.clone() });
     Ok(turn)
 }

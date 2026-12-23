@@ -212,6 +212,7 @@ where
                 let wait = parse_retry_after_secs(retry_hdr.as_deref(), attempt);
                 emit(StreamEventPayload::Reasoning {
                     thread_id: thread_id.to_string(),
+                    request_id: None,
                     delta: format!("Лимит частоты провайдера (HTTP 429), повтор через {wait} сек...\n"),
                 });
                 tokio::time::sleep(Duration::from_secs(wait)).await;
@@ -283,7 +284,7 @@ where
         None => Vec::new(),
     };
     let client = build_streaming_client()?;
-    let schemas_val = Value::Array(tool_schemas_with_web(ctx.allow_web_search));
+    let schemas_val = Value::Array(tool_schemas_with_web(ctx.use_web));
     let ctx_note = build_context_note(db, ctx);
     let mut messages = build_initial_messages(SYSTEM_PROMPT, ctx_note.as_deref(), &history, prompt);
 
@@ -328,7 +329,7 @@ where
                 Err(err) => (json!({ "error": err.to_string() }).to_string(), false, err.to_string()),
             };
             let item = ToolTraceItem { name: tc.name.clone(), args, summary, ok };
-            emit(StreamEventPayload::ToolCall { thread_id: pending_tid.clone(), tool: item.clone() });
+            emit(StreamEventPayload::ToolCall { thread_id: pending_tid.clone(), request_id: ctx.request_id.clone(), tool: item.clone() });
             traces.push(item);
             messages.push(json!({ "role": "tool", "tool_call_id": cid, "name": tc.name, "content": out }));
         }
@@ -353,8 +354,8 @@ where
     let assistant_msg_id = save_chat_message(db, &tid, "assistant", &final_text, &traces, linked_doc_id.as_deref())?;
     let turn = AssistantTurn {
         thread_id: tid, user_message_id: user_msg_id, assistant_message_id: assistant_msg_id,
-        content: final_text, tool_calls: traces, linked_doc_id, rollback_version_id, doc_edit: None,
+        content: final_text, reasoning: String::new(), tool_calls: traces, linked_doc_id, rollback_version_id, doc_edit: None,
     };
-    emit(StreamEventPayload::Done { turn: turn.clone() });
+    emit(StreamEventPayload::Done { request_id: ctx.request_id.clone(), turn: turn.clone() });
     Ok(turn)
 }

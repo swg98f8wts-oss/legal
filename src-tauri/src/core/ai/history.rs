@@ -22,6 +22,8 @@ pub struct ChatMessageRecord {
     pub thread_id: String,
     pub role: String,
     pub content: String,
+    #[serde(default)]
+    pub reasoning: String,
     pub tool_calls: Vec<ToolTraceItem>,
     pub linked_doc_id: Option<String>,
     pub created_at: String,
@@ -77,14 +79,27 @@ pub fn save_chat_message(
     tool_calls: &[ToolTraceItem],
     linked_doc_id: Option<&str>,
 ) -> Result<String, AppError> {
+    save_chat_message_with_reasoning(db, thread_id, role, content, "", tool_calls, linked_doc_id)
+}
+
+/// Inserts a single message with persisted reasoning trace into `chat_messages`.
+pub fn save_chat_message_with_reasoning(
+    db: &Database,
+    thread_id: &str,
+    role: &str,
+    content: &str,
+    reasoning: &str,
+    tool_calls: &[ToolTraceItem],
+    linked_doc_id: Option<&str>,
+) -> Result<String, AppError> {
     let msg_id = Uuid::new_v4().to_string();
     let now = Utc::now().to_rfc3339();
     let tools_json = serde_json::to_string(tool_calls)?;
     db.with_conn(|conn| {
         conn.execute(
-            "INSERT INTO chat_messages (id, thread_id, role, content, tool_calls_json, linked_doc_id, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![msg_id, thread_id, role, content, tools_json, linked_doc_id, now],
+            "INSERT INTO chat_messages (id, thread_id, role, content, reasoning, tool_calls_json, linked_doc_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![msg_id, thread_id, role, content, reasoning, tools_json, linked_doc_id, now],
         )?;
         conn.execute("UPDATE chat_threads SET updated_at = ?1 WHERE id = ?2", params![now, thread_id])?;
         Ok(())
@@ -96,19 +111,20 @@ pub fn save_chat_message(
 pub fn load_thread_messages(db: &Database, thread_id: &str) -> Result<Vec<ChatMessageRecord>, AppError> {
     db.with_conn(|conn| {
         let mut stmt = conn.prepare(
-            "SELECT id, thread_id, role, content, tool_calls_json, linked_doc_id, created_at
+            "SELECT id, thread_id, role, content, reasoning, tool_calls_json, linked_doc_id, created_at
              FROM chat_messages WHERE thread_id = ?1 ORDER BY created_at ASC, rowid ASC",
         )?;
         let rows = stmt.query_map([thread_id], |r| {
-            let tc_raw: String = r.get(4)?;
+            let tc_raw: String = r.get(5)?;
             Ok(ChatMessageRecord {
                 id: r.get(0)?,
                 thread_id: r.get(1)?,
                 role: r.get(2)?,
                 content: r.get(3)?,
+                reasoning: r.get::<_, String>(4).unwrap_or_default(),
                 tool_calls: serde_json::from_str(&tc_raw).unwrap_or_default(),
-                linked_doc_id: r.get(5)?,
-                created_at: r.get(6)?,
+                linked_doc_id: r.get(6)?,
+                created_at: r.get(7)?,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)

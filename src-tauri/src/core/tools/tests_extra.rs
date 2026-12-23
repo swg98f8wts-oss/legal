@@ -108,7 +108,7 @@ async fn test_openai_first_turn_error_creates_no_orphan_thread() {
         }
     });
 
-    let cfg = AiConfig { mode: "openai".into(), base_url: format!("http://{addr}/v1"), api_key: "".into(), model: "gpt-4o-mini".into() };
+    let cfg = AiConfig { mode: "openai".into(), base_url: format!("http://{addr}/v1"), api_key: "".into(), model: "gpt-4o-mini".into(), ..AiConfig::default() };
     let err = stream_openai_with_emitter(&db, &cfg, None, "Тест", &ChatContext::default(), |_| {}).await.expect_err("must fail 401");
     assert!(matches!(err, AppError::Network(_)));
     assert!(list_chat_threads(&db, None).expect("threads").is_empty(), "must not leave orphan empty thread");
@@ -226,9 +226,9 @@ fn test_openai_messages_single_system_and_non_stream_fallback_parse() {
     use crate::core::ai::history::ChatMessageRecord;
 
     let hist = vec![
-        ChatMessageRecord { id: "1".into(), thread_id: "t".into(), role: "user".into(), content: "Первый".into(), tool_calls: vec![], linked_doc_id: None, created_at: "".into() },
-        ChatMessageRecord { id: "2".into(), thread_id: "t".into(), role: "user".into(), content: "Повтор".into(), tool_calls: vec![], linked_doc_id: None, created_at: "".into() },
-        ChatMessageRecord { id: "3".into(), thread_id: "t".into(), role: "assistant".into(), content: "   ".into(), tool_calls: vec![], linked_doc_id: None, created_at: "".into() },
+        ChatMessageRecord { id: "1".into(), thread_id: "t".into(), role: "user".into(), content: "Первый".into(), reasoning: String::new(), tool_calls: vec![], linked_doc_id: None, created_at: "".into() },
+        ChatMessageRecord { id: "2".into(), thread_id: "t".into(), role: "user".into(), content: "Повтор".into(), reasoning: String::new(), tool_calls: vec![], linked_doc_id: None, created_at: "".into() },
+        ChatMessageRecord { id: "3".into(), thread_id: "t".into(), role: "assistant".into(), content: "   ".into(), reasoning: String::new(), tool_calls: vec![], linked_doc_id: None, created_at: "".into() },
     ];
     let msgs = build_initial_messages("SYS", Some("CTX_DOC"), &hist, "Новый вопрос");
     let sys_count = msgs.iter().filter(|m| m["role"] == "system").count();
@@ -383,6 +383,7 @@ async fn test_tool_loop_synthesizes_final_answer_when_rounds_exhausted() {
         base_url: format!("http://{addr}/v1"),
         api_key: "sk-test".into(),
         model: "test-model".into(),
+        ..AiConfig::default()
     };
     let turn = stream_openai_with_emitter(&db, &cfg, None, "Проанализируй практику", &ChatContext::default(), |_| {})
         .await

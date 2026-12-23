@@ -40,7 +40,11 @@ pub fn run() {
                     }
                 }
             });
-            app.manage(AppState { db, files_dir });
+            app.manage(AppState {
+                db,
+                files_dir,
+                cancel: crate::core::ai::CancellationRegistry::new(),
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

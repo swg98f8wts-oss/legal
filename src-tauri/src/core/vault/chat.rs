@@ -67,6 +67,7 @@ pub fn run_local_vault_chat(
         user_message_id: user_msg_id,
         assistant_message_id: asst_id,
         content: final_text,
+        reasoning: String::new(),
         tool_calls: trace,
         linked_doc_id: None,
         rollback_version_id: None,
@@ -128,11 +129,11 @@ where
             let model_content = call_gemini_native_round(&client, cfg, &system_text, &contents, gemini_tools.as_ref()).await?;
             let (thoughts, text, calls) = extract_gemini_parts(&model_content);
             if !thoughts.is_empty() {
-                emit(StreamEventPayload::Reasoning { thread_id: stream_tid.clone(), delta: thoughts });
+                emit(StreamEventPayload::Reasoning { thread_id: stream_tid.clone(), request_id: None, delta: thoughts });
             }
             if calls.is_empty() {
                 if !text.is_empty() {
-                    emit(StreamEventPayload::Delta { thread_id: stream_tid.clone(), delta: text.clone() });
+                    emit(StreamEventPayload::Delta { thread_id: stream_tid.clone(), request_id: None, delta: text.clone() });
                 }
                 final_raw = text;
                 break;
@@ -142,7 +143,7 @@ where
             for call in calls {
                 let (out_json, summary, ok) = execute_vault_tool(db, vault_id, file_ids, &call.name, &call.args, &mut refs);
                 let item = ToolTraceItem { name: call.name.clone(), args: call.args, summary, ok };
-                emit(StreamEventPayload::ToolCall { thread_id: stream_tid.clone(), tool: item.clone() });
+                emit(StreamEventPayload::ToolCall { thread_id: stream_tid.clone(), request_id: None, tool: item.clone() });
                 trace.push(item);
                 let val: Value = serde_json::from_str(&out_json).unwrap_or_else(|_| json!({ "result": out_json }));
                 fn_parts.push(json!({ "functionResponse": { "name": call.name, "response": wrap_tool_response_object(val) } }));
@@ -154,7 +155,7 @@ where
             if let Ok(synth) = call_gemini_native_round(&client, cfg, &system_text, &contents, None).await {
                 let (_, text, _) = extract_gemini_parts(&synth);
                 if !text.trim().is_empty() {
-                    emit(StreamEventPayload::Delta { thread_id: stream_tid.clone(), delta: text.clone() });
+                    emit(StreamEventPayload::Delta { thread_id: stream_tid.clone(), request_id: None, delta: text.clone() });
                     final_raw = text;
                 }
             }
@@ -179,7 +180,7 @@ where
                 let parsed_args: Value = serde_json::from_str(&tc.arguments).unwrap_or_else(|_| json!({}));
                 let (out_json, summary, ok) = execute_vault_tool(db, vault_id, file_ids, &tc.name, &parsed_args, &mut refs);
                 let item = ToolTraceItem { name: tc.name.clone(), args: parsed_args, summary, ok };
-                emit(StreamEventPayload::ToolCall { thread_id: stream_tid.clone(), tool: item.clone() });
+                emit(StreamEventPayload::ToolCall { thread_id: stream_tid.clone(), request_id: None, tool: item.clone() });
                 trace.push(item);
                 messages.push(json!({ "role": "tool", "tool_call_id": cid, "name": tc.name, "content": out_json }));
             }
@@ -203,11 +204,12 @@ where
         user_message_id: user_msg_id,
         assistant_message_id: asst_id,
         content: resolved,
+        reasoning: String::new(),
         tool_calls: trace,
         linked_doc_id: None,
         rollback_version_id: None,
         doc_edit: None,
     };
-    emit(StreamEventPayload::Done { turn: turn.clone() });
+    emit(StreamEventPayload::Done { request_id: None, turn: turn.clone() });
     Ok(turn)
 }

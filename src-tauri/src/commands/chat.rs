@@ -69,11 +69,13 @@ pub async fn send_chat_message(
         .await
     } else {
         let turn = run_local_agent(&state.db, request.thread_id.as_deref(), prompt, &request.context)?;
+        let req_id = request.context.request_id.clone();
         for tc in &turn.tool_calls {
             let _ = app.emit(
                 "chat:stream",
                 &StreamEventPayload::ToolCall {
                     thread_id: turn.thread_id.clone(),
+                    request_id: req_id.clone(),
                     tool: tc.clone(),
                 },
             );
@@ -82,10 +84,11 @@ pub async fn send_chat_message(
             "chat:stream",
             &StreamEventPayload::Delta {
                 thread_id: turn.thread_id.clone(),
+                request_id: req_id.clone(),
                 delta: turn.content.clone(),
             },
         );
-        let _ = app.emit("chat:stream", &StreamEventPayload::Done { turn: turn.clone() });
+        let _ = app.emit("chat:stream", &StreamEventPayload::Done { request_id: req_id, turn: turn.clone() });
         Ok(turn)
     }
 }
