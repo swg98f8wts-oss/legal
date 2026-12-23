@@ -189,3 +189,215 @@ async fn test_openai_compat_vision_and_test_connection_fallback() {
     let ping = test_provider_connection(&cfg).await.expect("ping fallback ok");
     assert!(ping.contains("успешно"));
 }
+
+#[tokio::test]
+async fn test_anthropic_sse_thinking_signature_and_tool_use() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let captured = Arc::new(Mutex::new(String::new()));
+    let cap_bg = Arc::clone(&captured);
+    tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let raw = read_http_request(&mut sock).await;
+            *cap_bg.lock().expect("lock") = raw;
+            let sse = concat!(
+                "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"Анализ ст. 395\"}}\n\n",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"sig-1\"}}\n\n",
+                "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"get_article\",\"input\":{}}}\n\n",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"code_id\\\":\\\"\"}}\n\n",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"GK_RF\\\",\\\"article_num\\\":\\\"395\\\"}\"}}\n\n",
+                "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+                "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+            );
+            let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse}", sse.len());
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let cfg = AiConfig {
+        mode: "openai".into(),
+        provider: Some(ProviderKind::Anthropic),
+        base_url: format!("http://{addr}/v1"),
+        api_key: "sk-ant-test".into(),
+        model: "claude-sonnet-4-20250514".into(),
+        ..AiConfig::default()
+    };
+    let req = ProviderRequest {
+        system: "Юрист".into(),
+        messages: vec![CanonicalMessage::user_text("Ст. 395 ГК РФ")],
+        tools: vec![ToolSpec {
+            name: "get_article".into(),
+            description: "Статья".into(),
+            parameters: json!({"type":"object","properties":{"code_id":{"type":"string"},"article_num":{"type":"string"}},"required":["code_id","article_num"]}),
+        }],
+        stream: true,
+        ..ProviderRequest::default()
+    };
+    let mut saw_think = false;
+    let res = stream_provider_round(&cfg, &req, never_cancel_rx(), |ev| {
+        if let ProviderStreamEvent::ThinkingDelta(t) = ev {
+            if t.contains("395") { saw_think = true; }
+        }
+    }).await.expect("anthropic sse ok");
+
+    let raw_req = captured.lock().expect("lock").clone();
+    assert!(raw_req.to_ascii_lowercase().contains("x-api-key: sk-ant-test"));
+    assert!(raw_req.to_ascii_lowercase().contains("anthropic-version: 2023-06-01"));
+    assert!(raw_req.contains("\"input_schema\""));
+    assert!(saw_think);
+    assert!(res.parts.iter().any(|p| matches!(p, CanonicalPart::Thinking { text, signature } if text == "Анализ ст. 395" && signature.as_deref() == Some("sig-1"))));
+    let calls = res.tool_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "toolu_1");
+    assert_eq!(calls[0].1, "get_article");
+    assert_eq!(calls[0].2["article_num"], "395");
+}
+
+#[tokio::test]
+async fn test_anthropic_next_turn_preserves_thinking_signature_and_tool_result() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let captured = Arc::new(Mutex::new(String::new()));
+    let cap_bg = Arc::clone(&captured);
+    tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            *cap_bg.lock().expect("lock") = read_http_request(&mut sock).await;
+            let body = r#"{"content":[{"type":"text","text":"Итоговый ответ Claude."}]}"#;
+            let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let cfg = AiConfig {
+        mode: "openai".into(),
+        provider: Some(ProviderKind::Anthropic),
+        base_url: format!("http://{addr}/v1"),
+        api_key: "sk-ant".into(),
+        model: "claude-sonnet-4-20250514".into(),
+        ..AiConfig::default()
+    };
+    let req = ProviderRequest {
+        system: "Юрист".into(),
+        messages: vec![
+            CanonicalMessage::user_text("Вопрос"),
+            CanonicalMessage {
+                role: CanonicalRole::Assistant,
+                parts: vec![
+                    CanonicalPart::Thinking { text: "Мысль".into(), signature: Some("sig-xyz".into()) },
+                    CanonicalPart::ToolCall { id: "toolu_1".into(), name: "get_article".into(), arguments: json!({"article_num":"395"}), provider_meta: None },
+                ],
+            },
+            CanonicalMessage {
+                role: CanonicalRole::Tool,
+                parts: vec![CanonicalPart::ToolResult { call_id: "toolu_1".into(), name: "get_article".into(), content: "Текст статьи".into(), is_error: false }],
+            },
+        ],
+        stream: false,
+        ..ProviderRequest::default()
+    };
+    let res = complete_provider_once(&cfg, &req, never_cancel_rx()).await.expect("ok");
+    assert_eq!(res.joined_text(), "Итоговый ответ Claude.");
+    let raw = captured.lock().expect("lock").clone();
+    assert!(raw.contains("\"signature\":\"sig-xyz\""));
+    assert!(raw.contains("\"type\":\"tool_result\""));
+    assert!(raw.contains("\"tool_use_id\":\"toolu_1\""));
+}
+
+#[tokio::test]
+async fn test_anthropic_deep_research_thinking_and_400_fallback() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen_bg = Arc::clone(&seen);
+    tokio::spawn(async move {
+        for step in 0..2 {
+            let Ok((mut sock, _)) = listener.accept().await else { break };
+            let raw = read_http_request(&mut sock).await;
+            seen_bg.lock().expect("lock").push(raw);
+            let resp = if step == 0 {
+                let err = r#"{"error":{"type":"invalid_request_error","message":"thinking is not supported"}}"#;
+                format!("HTTP/1.1 400 Bad Request\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{err}", err.len())
+            } else {
+                let body = r#"{"content":[{"type":"text","text":"Ответ без thinking"}]}"#;
+                format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+            };
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let cfg = AiConfig {
+        mode: "openai".into(),
+        provider: Some(ProviderKind::Anthropic),
+        base_url: format!("http://{addr}/v1"),
+        api_key: "sk-ant".into(),
+        model: "claude-sonnet-4-20250514".into(),
+        ..AiConfig::default()
+    };
+    let req = ProviderRequest {
+        system: "SYS".into(),
+        messages: vec![CanonicalMessage::user_text("Deep")],
+        temperature: Some(0.2),
+        stream: false,
+        enable_thinking: true,
+        ..ProviderRequest::default()
+    };
+    let res = complete_provider_once(&cfg, &req, never_cancel_rx()).await.expect("fallback ok");
+    assert_eq!(res.joined_text(), "Ответ без thinking");
+    let reqs = seen.lock().expect("lock");
+    assert_eq!(reqs.len(), 2);
+    assert!(reqs[0].contains("\"thinking\""));
+    assert!(!reqs[0].contains("\"temperature\""));
+    assert!(!reqs[1].contains("\"thinking\""));
+}
+
+#[tokio::test]
+async fn test_anthropic_vision_and_test_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen_bg = Arc::clone(&seen);
+    tokio::spawn(async move {
+        for _ in 0..2 {
+            let Ok((mut sock, _)) = listener.accept().await else { break };
+            let raw = read_http_request(&mut sock).await;
+            seen_bg.lock().expect("lock").push(raw.clone());
+            let resp = if raw.starts_with("GET ") {
+                let body = r#"{"data":[{"id":"claude-sonnet-4-20250514"}]}"#;
+                format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+            } else {
+                let body = r#"{"content":[{"type":"text","text":"Текст со скана"}]}"#;
+                format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+            };
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let cfg = AiConfig {
+        mode: "openai".into(),
+        provider: Some(ProviderKind::Anthropic),
+        base_url: format!("http://{addr}/v1"),
+        api_key: "sk-ant-v".into(),
+        model: "claude-sonnet-4-20250514".into(),
+        ..AiConfig::default()
+    };
+    let req = ProviderRequest {
+        messages: vec![CanonicalMessage {
+            role: CanonicalRole::User,
+            parts: vec![
+                CanonicalPart::Text { text: "OCR".into() },
+                CanonicalPart::ImageBase64 { mime: "image/jpeg".into(), data: "BBBB".into() },
+            ],
+        }],
+        stream: false,
+        ..ProviderRequest::default()
+    };
+    let res = complete_provider_once(&cfg, &req, never_cancel_rx()).await.expect("vision ok");
+    assert_eq!(res.joined_text(), "Текст со скана");
+    let ping = test_provider_connection(&cfg).await.expect("ping ok");
+    assert!(ping.contains("Anthropic") || ping.contains("успешно"));
+    let reqs = seen.lock().expect("lock");
+    assert!(reqs[0].contains("\"media_type\":\"image/jpeg\""));
+    assert!(reqs[1].to_ascii_lowercase().contains("x-api-key: sk-ant-v"));
+}
