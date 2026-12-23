@@ -9,10 +9,11 @@ pub const DEFAULT_GIGACHAT_SCOPE: &str = "GIGACHAT_API_PERS";
 #[serde(rename_all = "snake_case")]
 pub enum ProviderKind {
     LocalDemo,
-    #[serde(alias = "openai")]
+    #[serde(rename = "openai_compat", alias = "openai", alias = "open_ai_compat")]
     OpenAiCompat,
     Anthropic,
     Gemini,
+    #[serde(rename = "gigachat", alias = "giga_chat")]
     GigaChat,
 }
 

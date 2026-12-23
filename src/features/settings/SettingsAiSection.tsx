@@ -32,8 +32,12 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [customSelected, setCustomSelected] = useState(false);
 
-  const presetId = detectActivePresetId(ai);
+  const detectedPresetId = detectActivePresetId(ai);
+  const presetId = customSelected && detectedPresetId === "openai" && !ai.base_url.trim()
+    ? "custom"
+    : detectedPresetId;
   const preset = getPresetById(presetId);
   const isApi = preset.provider !== "local_demo";
   const isGigaChat = preset.provider === "gigachat";
@@ -48,9 +52,11 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
       setTestResult({ ok: true, text: msg });
     } catch (err) {
       const text =
-        err && typeof err === "object" && "message" in err && typeof err.message === "string"
-          ? err.message
-          : "Не удалось проверить соединение.";
+        typeof err === "string"
+          ? err
+          : err && typeof err === "object" && "message" in err && typeof err.message === "string"
+            ? err.message
+            : "Не удалось проверить соединение.";
       setTestResult({ ok: false, text });
     } finally {
       setTesting(false);
@@ -67,8 +73,10 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
           aria-label="Провайдер ИИ"
           value={presetId}
           onChange={(e) => {
+            const nextId = e.target.value;
+            setCustomSelected(nextId === "custom");
             setTestResult(null);
-            onChange(switchAiPreset(ai, e.target.value));
+            onChange(switchAiPreset(ai, nextId));
             onSave(true);
           }}
           className="h-8 w-full cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[13px] font-normal text-[var(--text-primary)] focus:border-[var(--text-primary)] focus:outline-none"

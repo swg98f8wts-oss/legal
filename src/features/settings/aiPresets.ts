@@ -58,13 +58,30 @@ export const AI_PRESETS: AiPresetDefinition[] = [
   },
   {
     id: "gigachat",
-    label: "Сбер GigaChat",
+    label: "Сбер GigaChat (OAuth)",
     provider: "gigachat",
     defaultBaseUrl: "https://api.giga.chat/v1",
     defaultModel: "GigaChat-2-Max",
     keyLabel: "Authorization Key (Base64)",
     keyPlaceholder: "Base64 ключ из личного кабинета Sber",
     suggestedModels: ["GigaChat-2-Max", "GigaChat-2-Pro", "GigaChat-Max", "GigaChat-Pro", "GigaChat", "GigaChat-4"],
+    showBaseUrl: true,
+  },
+  {
+    id: "cloudru",
+    label: "Cloud.ru Foundation Models (Сбер)",
+    provider: "openai_compat",
+    defaultBaseUrl: "https://foundation-models.api.cloud.ru/v1",
+    defaultModel: "GigaChat/GigaChat-2-Max",
+    keyLabel: "API-ключ Cloud.ru",
+    keyPlaceholder: "Bearer API Key из Cloud.ru",
+    suggestedModels: [
+      "GigaChat/GigaChat-2-Max",
+      "ai-sage/GigaChat3-10B-A1.8B",
+      "Qwen/Qwen3-235B-A22B-Instruct-2507",
+      "deepseek-ai/DeepSeek-R1-Distill-Llama-70B",
+      "openai/gpt-oss-120b",
+    ],
     showBaseUrl: true,
   },
   {
@@ -130,6 +147,7 @@ export function detectActivePresetId(ai: AiConfig): string {
   if (provider === "local_demo" || (provider === null && ai.mode === "local_demo")) return "local_demo";
   if (provider === "anthropic" || url.includes("api.anthropic.com")) return "anthropic";
   if (provider === "gigachat" || url.includes("giga.chat") || url.includes("gigachat.devices.sberbank.ru")) return "gigachat";
+  if (url.includes("api.cloud.ru")) return "cloudru";
   if (provider === "gemini" || url.includes("generativelanguage.googleapis.com")) return "gemini";
   if (url.includes("api.deepseek.com")) return "deepseek";
   if (url.includes("openrouter.ai")) return "openrouter";

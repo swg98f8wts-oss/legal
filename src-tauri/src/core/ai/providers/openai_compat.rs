@@ -228,7 +228,7 @@ pub async fn test_connection(cfg: &AiConfig) -> Result<String, AppError> {
     if resp.status().is_success() {
         return Ok(format!("Подключение к {base} успешно проверено (HTTP {})", resp.status().as_u16()));
     }
-    if matches!(resp.status().as_u16(), 404 | 405) && !cfg.model.trim().is_empty() {
+    if matches!(resp.status().as_u16(), 403 | 404 | 405) && !cfg.model.trim().is_empty() {
         let ping_url = format!("{base}/chat/completions");
         let mut p = client.post(&ping_url).json(&json!({
             "model": cfg.model.trim(),

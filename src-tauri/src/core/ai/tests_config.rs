@@ -119,3 +119,25 @@ fn test_cancellation_registry_triggers_and_cleans_up() {
     drop(guard);
     assert!(!reg.cancel("req-1"));
 }
+
+#[test]
+fn test_provider_kind_wire_names_match_frontend() {
+    let cases = [
+        ("local_demo", ProviderKind::LocalDemo),
+        ("openai_compat", ProviderKind::OpenAiCompat),
+        ("anthropic", ProviderKind::Anthropic),
+        ("gemini", ProviderKind::Gemini),
+        ("gigachat", ProviderKind::GigaChat),
+    ];
+    for (wire, expected) in cases {
+        let parsed: ProviderKind = serde_json::from_value(json!(wire))
+            .unwrap_or_else(|e| panic!("failed to deserialize {wire}: {e}"));
+        assert_eq!(parsed, expected);
+        let serialized = serde_json::to_value(expected).expect("serialize");
+        assert_eq!(serialized, json!(wire), "serialized wire name mismatch for {expected:?}");
+    }
+    // Legacy / alias tolerance
+    assert_eq!(serde_json::from_value::<ProviderKind>(json!("openai")).unwrap(), ProviderKind::OpenAiCompat);
+    assert_eq!(serde_json::from_value::<ProviderKind>(json!("open_ai_compat")).unwrap(), ProviderKind::OpenAiCompat);
+    assert_eq!(serde_json::from_value::<ProviderKind>(json!("giga_chat")).unwrap(), ProviderKind::GigaChat);
+}
