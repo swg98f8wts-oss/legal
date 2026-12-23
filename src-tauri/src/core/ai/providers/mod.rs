@@ -1,5 +1,7 @@
 pub mod anthropic;
 pub mod anthropic_sse;
+pub mod gemini;
+pub mod gemini_wire;
 pub mod http;
 pub mod openai_compat;
 
@@ -20,6 +22,7 @@ where
     match cfg.resolve_provider() {
         ProviderKind::OpenAiCompat => openai_compat::stream_round(cfg, req, cancel_rx, emit).await,
         ProviderKind::Anthropic => anthropic::stream_round(cfg, req, cancel_rx, emit).await,
+        ProviderKind::Gemini => gemini::stream_round(cfg, req, cancel_rx, emit).await,
         ProviderKind::LocalDemo => Err(AppError::Validation(
             "Локальный режим не использует внешний провайдер".into(),
         )),
@@ -44,6 +47,7 @@ pub async fn test_provider_connection(cfg: &AiConfig) -> Result<String, AppError
         ProviderKind::LocalDemo => Ok("Локальный офлайн-режим активен (интернет и API-ключ не требуются)".into()),
         ProviderKind::OpenAiCompat => openai_compat::test_connection(cfg).await,
         ProviderKind::Anthropic => anthropic::test_connection(cfg).await,
+        ProviderKind::Gemini => gemini::test_connection(cfg).await,
         other => Err(AppError::Validation(format!(
             "Проверка провайдера {other:?} ещё не подключена"
         ))),

@@ -401,3 +401,146 @@ async fn test_anthropic_vision_and_test_connection() {
     assert!(reqs[0].contains("\"media_type\":\"image/jpeg\""));
     assert!(reqs[1].to_ascii_lowercase().contains("x-api-key: sk-ant-v"));
 }
+
+#[tokio::test]
+async fn test_gemini_sse_streaming_and_thought_signature_roundtrip() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen_bg = Arc::clone(&seen);
+    tokio::spawn(async move {
+        for step in 0..2 {
+            let Ok((mut sock, _)) = listener.accept().await else { break };
+            let raw = read_http_request(&mut sock).await;
+            seen_bg.lock().expect("lock").push(raw);
+            let sse = if step == 0 {
+                concat!(
+                    "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"thought\":true,\"text\":\"Проверю ст. 395\"}]}}]}\n\n",
+                    "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"thoughtSignature\":\"sig_xyz\",\"functionCall\":{\"name\":\"get_article\",\"args\":{\"code_id\":\"GK_RF\",\"article_num\":\"395\"}}}]}}]}\n\n"
+                )
+            } else {
+                "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Проценты по ст. 395 ГК РФ.\"}]}}]}\n\n"
+            };
+            let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse}", sse.len());
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let cfg = AiConfig {
+        mode: "openai".into(),
+        provider: Some(ProviderKind::Gemini),
+        base_url: format!("http://{addr}/v1beta/openai"),
+        api_key: "gem-key".into(),
+        model: "gemini-2.5-flash".into(),
+        ..AiConfig::default()
+    };
+    let req1 = ProviderRequest {
+        system: "Юрист".into(),
+        messages: vec![CanonicalMessage::user_text("Ст. 395")],
+        tools: vec![ToolSpec {
+            name: "get_article".into(),
+            description: "Статья".into(),
+            parameters: json!({"type":"object","properties":{"code_id":{"type":"string"},"article_num":{"type":"string"}},"required":["code_id","article_num"]}),
+        }],
+        stream: true,
+        ..ProviderRequest::default()
+    };
+    let mut thoughts = String::new();
+    let res1 = stream_provider_round(&cfg, &req1, never_cancel_rx(), |ev| {
+        if let ProviderStreamEvent::ThinkingDelta(d) = ev { thoughts.push_str(&d); }
+    }).await.expect("gemini round 1 ok");
+    assert!(thoughts.contains("395"));
+    let calls = res1.tool_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].3.as_ref().and_then(|v| v["thoughtSignature"].as_str()), Some("sig_xyz"));
+
+    let req2 = ProviderRequest {
+        system: "Юрист".into(),
+        messages: vec![
+            CanonicalMessage::user_text("Ст. 395"),
+            CanonicalMessage { role: CanonicalRole::Assistant, parts: res1.parts },
+            CanonicalMessage {
+                role: CanonicalRole::Tool,
+                parts: vec![CanonicalPart::ToolResult {
+                    call_id: calls[0].0.clone(),
+                    name: "get_article".into(),
+                    content: r#"{"title":"Ответственность за неисполнение"}"#.into(),
+                    is_error: false,
+                }],
+            },
+        ],
+        stream: true,
+        ..ProviderRequest::default()
+    };
+    let res2 = stream_provider_round(&cfg, &req2, never_cancel_rx(), |_| {}).await.expect("gemini round 2 ok");
+    assert_eq!(res2.joined_text(), "Проценты по ст. 395 ГК РФ.");
+
+    let reqs = seen.lock().expect("lock");
+    assert!(reqs[0].contains(":streamGenerateContent?alt=sse"));
+    assert!(reqs[0].to_ascii_lowercase().contains("x-goog-api-key: gem-key"));
+    assert!(reqs[1].contains("\"thoughtSignature\":\"sig_xyz\""));
+    assert!(reqs[1].contains("\"functionResponse\""));
+}
+
+#[tokio::test]
+async fn test_gemini_schema_uppercase_vision_inline_data_and_test_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen_bg = Arc::clone(&seen);
+    tokio::spawn(async move {
+        for _ in 0..2 {
+            let Ok((mut sock, _)) = listener.accept().await else { break };
+            let raw = read_http_request(&mut sock).await;
+            seen_bg.lock().expect("lock").push(raw.clone());
+            let resp = if raw.starts_with("GET ") {
+                let body = r#"{"models":[{"name":"models/gemini-2.5-flash"}]}"#;
+                format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+            } else {
+                let body = r#"{"candidates":[{"content":{"role":"model","parts":[{"text":"OCR Gemini"}]}}]}"#;
+                format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+            };
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let cfg = AiConfig {
+        mode: "openai".into(),
+        provider: Some(ProviderKind::Gemini),
+        base_url: format!("http://{addr}/v1beta"),
+        api_key: "gem-v".into(),
+        model: "gemini-2.5-pro".into(),
+        ..AiConfig::default()
+    };
+    let req = ProviderRequest {
+        messages: vec![CanonicalMessage {
+            role: CanonicalRole::User,
+            parts: vec![
+                CanonicalPart::Text { text: "OCR".into() },
+                CanonicalPart::ImageBase64 { mime: "image/png".into(), data: "CCCC".into() },
+            ],
+        }],
+        tools: vec![ToolSpec {
+            name: "create_document".into(),
+            description: "Создать".into(),
+            parameters: json!({
+                "type": "object",
+                "properties": { "blocks": { "type": "array", "items": { "type": "string" } } },
+                "required": []
+            }),
+        }],
+        stream: false,
+        ..ProviderRequest::default()
+    };
+    let res = complete_provider_once(&cfg, &req, never_cancel_rx()).await.expect("gemini vision ok");
+    assert_eq!(res.joined_text(), "OCR Gemini");
+    let ping = test_provider_connection(&cfg).await.expect("gemini ping ok");
+    assert!(ping.contains("Gemini") || ping.contains("успешно"));
+
+    let reqs = seen.lock().expect("lock");
+    assert!(reqs[0].contains("\"inlineData\""));
+    assert!(reqs[0].contains("\"type\":\"OBJECT\""));
+    assert!(reqs[0].contains("\"type\":\"ARRAY\""));
+    assert!(!reqs[0].contains("\"required\":[]"));
+    assert!(reqs[1].contains("GET /v1beta/models"));
+}
