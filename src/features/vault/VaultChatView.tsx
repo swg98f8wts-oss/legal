@@ -51,7 +51,8 @@ export function VaultChatView({
     let unlisten: (() => void) | null = null;
     void ipc.onVaultChatStream((ev) => {
       if (ev.kind === "done") return;
-      if (ev.request_id && activeReqIdRef.current && ev.request_id !== activeReqIdRef.current) return;
+      if (!activeReqIdRef.current) return;
+      if (ev.request_id && ev.request_id !== activeReqIdRef.current) return;
       if (ev.kind === "reset_delta") setStreamText("");
       else if (ev.kind === "delta") setStreamText((s) => s + ev.delta);
       else if (ev.kind === "reasoning") setStreamReasoning((s) => s + ev.delta);

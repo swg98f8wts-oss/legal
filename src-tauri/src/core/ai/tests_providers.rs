@@ -544,3 +544,69 @@ async fn test_gemini_schema_uppercase_vision_inline_data_and_test_connection() {
     assert!(!reqs[0].contains("\"required\":[]"));
     assert!(reqs[1].contains("GET /v1beta/models"));
 }
+
+#[tokio::test]
+async fn test_gemini_sse_preserves_spaces_and_split_think_tags() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let _ = read_http_request(&mut sock).await;
+            let sse = concat!(
+                "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"<thi\"}]}}]}\n\n",
+                "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"nk>Скрытая мысль</think>Привет, \"}]}}]}\n\n",
+                "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"мир \"}]}}]}\n\n",
+                "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"и закон!\"}]}}]}\n\n"
+            );
+            let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse}", sse.len());
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let cfg = AiConfig {
+        mode: "openai".into(),
+        provider: Some(ProviderKind::Gemini),
+        base_url: format!("http://{addr}/v1beta"),
+        api_key: "gem-k".into(),
+        model: "gemini-2.5-flash".into(),
+        ..AiConfig::default()
+    };
+    let req = ProviderRequest { messages: vec![CanonicalMessage::user_text("Тест")], stream: true, ..ProviderRequest::default() };
+    let mut streamed_text = String::new();
+    let mut streamed_think = String::new();
+    let res = stream_provider_round(&cfg, &req, never_cancel_rx(), |ev| match ev {
+        ProviderStreamEvent::TextDelta(d) => streamed_text.push_str(&d),
+        ProviderStreamEvent::ThinkingDelta(d) => streamed_think.push_str(&d),
+    }).await.expect("gemini sse ok");
+
+    assert_eq!(streamed_text, "Привет, мир и закон!");
+    assert_eq!(res.joined_text(), "Привет, мир и закон!");
+    assert_eq!(streamed_think.trim(), "Скрытая мысль");
+    assert!(!res.joined_text().contains("<think>"));
+}
+
+#[tokio::test]
+async fn test_anthropic_sse_error_event_returns_network_error() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        if let Ok((mut sock, _)) = listener.accept().await {
+            let _ = read_http_request(&mut sock).await;
+            let sse = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Anthropic overloaded\"}}\n\n";
+            let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse}", sse.len());
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let cfg = AiConfig {
+        mode: "openai".into(),
+        provider: Some(ProviderKind::Anthropic),
+        base_url: format!("http://{addr}/v1"),
+        api_key: "sk-ant".into(),
+        model: "claude-sonnet-4-20250514".into(),
+        ..AiConfig::default()
+    };
+    let req = ProviderRequest { messages: vec![CanonicalMessage::user_text("Тест")], stream: true, ..ProviderRequest::default() };
+    let err = stream_provider_round(&cfg, &req, never_cancel_rx(), |_| {}).await.expect_err("must return Network error on SSE error event");
+    assert!(err.to_string().contains("Anthropic overloaded"), "err={err}");
+}

@@ -7,7 +7,7 @@ use crate::core::ai::cancel::CancelRx;
 use crate::core::ai::config::AiConfig;
 use crate::core::ai::providers::gemini_wire::{
     apply_gemini_candidate_parts, convert_tools_to_gemini, encode_gemini_contents,
-    normalize_gemini_v1beta_base,
+    normalize_gemini_v1beta_base, ThinkStreamSplitter,
 };
 use crate::core::ai::providers::http::{
     build_provider_http_client, is_permanent_zero_quota, map_provider_http_error,
@@ -102,6 +102,7 @@ where
         let mut parts = Vec::new();
         let mut call_counter = 0usize;
         let mut finish_reason = None;
+        let mut splitter = ThinkStreamSplitter::default();
 
         if !req.stream {
             let parsed: Value = resp.json().await.map_err(|e| AppError::Network(format!("Некорректный JSON Gemini: {e}")))?;
@@ -110,7 +111,8 @@ where
             }
             let content = parsed.pointer("/candidates/0/content")
                 .ok_or_else(|| AppError::Network("Gemini вернул пустой ответ без candidates[0].content".into()))?;
-            apply_gemini_candidate_parts(content, &mut parts, &mut call_counter, &mut emit);
+            apply_gemini_candidate_parts(content, &mut parts, &mut call_counter, &mut splitter, &mut emit);
+            splitter.finish(&mut parts, &mut emit);
             return Ok(ProviderResponse { parts: merge_adjacent_text_parts(parts), finish_reason });
         }
 
@@ -123,12 +125,13 @@ where
                 let mut raw: Vec<u8> = buf.drain(..=pos).collect();
                 raw.pop();
                 if raw.last() == Some(&b'\r') { raw.pop(); }
-                process_gemini_sse_line(&raw, &mut parts, &mut call_counter, &mut finish_reason, &mut emit);
+                process_gemini_sse_line(&raw, &mut parts, &mut call_counter, &mut finish_reason, &mut splitter, &mut emit);
             }
         }
         if !buf.is_empty() {
-            process_gemini_sse_line(&buf, &mut parts, &mut call_counter, &mut finish_reason, &mut emit);
+            process_gemini_sse_line(&buf, &mut parts, &mut call_counter, &mut finish_reason, &mut splitter, &mut emit);
         }
+        splitter.finish(&mut parts, &mut emit);
         return Ok(ProviderResponse { parts: merge_adjacent_text_parts(parts), finish_reason });
     }
     Err(AppError::Network("Превышен лимит повторных попыток к Gemini API (HTTP 429)".into()))
@@ -139,6 +142,7 @@ fn process_gemini_sse_line<F>(
     parts: &mut Vec<CanonicalPart>,
     call_counter: &mut usize,
     finish_reason: &mut Option<String>,
+    splitter: &mut ThinkStreamSplitter,
     emit: &mut F,
 ) where
     F: FnMut(ProviderStreamEvent),
@@ -155,7 +159,7 @@ fn process_gemini_sse_line<F>(
             *finish_reason = Some(fr.to_string());
         }
         if let Some(content) = parsed.pointer("/candidates/0/content") {
-            apply_gemini_candidate_parts(content, parts, call_counter, emit);
+            apply_gemini_candidate_parts(content, parts, call_counter, splitter, emit);
         }
     }
 }

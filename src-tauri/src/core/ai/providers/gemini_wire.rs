@@ -1,6 +1,5 @@
 use serde_json::{json, Map, Value};
 
-use crate::core::ai::sse_parser::split_think_tags;
 use crate::core::ai::types::{
     CanonicalMessage, CanonicalPart, CanonicalRole, ProviderStreamEvent, ToolSpec,
 };
@@ -137,10 +136,103 @@ pub fn encode_gemini_contents(messages: &[CanonicalMessage]) -> Vec<Value> {
     contents
 }
 
+fn partial_tag_suffix_len(s: &str, tags: &[&str]) -> usize {
+    let mut max_keep = 0usize;
+    for tag in tags {
+        let limit = s.len().min(tag.len().saturating_sub(1));
+        for k in 1..=limit {
+            if s.is_char_boundary(s.len() - k) && tag.starts_with(&s[s.len() - k..]) {
+                max_keep = max_keep.max(k);
+            }
+        }
+    }
+    max_keep
+}
+
+/// Stateful streaming `<think>`/`<thought>` splitter that preserves all whitespace across chunks.
+#[derive(Default)]
+pub struct ThinkStreamSplitter {
+    buf: String,
+    in_think: bool,
+}
+
+impl ThinkStreamSplitter {
+    pub fn push<F>(&mut self, piece: &str, out_parts: &mut Vec<CanonicalPart>, emit: &mut F)
+    where
+        F: FnMut(ProviderStreamEvent),
+    {
+        self.buf.push_str(piece);
+        self.flush_inner(out_parts, emit, false);
+    }
+
+    pub fn finish<F>(&mut self, out_parts: &mut Vec<CanonicalPart>, emit: &mut F)
+    where
+        F: FnMut(ProviderStreamEvent),
+    {
+        self.flush_inner(out_parts, emit, true);
+    }
+
+    fn flush_inner<F>(&mut self, out_parts: &mut Vec<CanonicalPart>, emit: &mut F, final_flush: bool)
+    where
+        F: FnMut(ProviderStreamEvent),
+    {
+        loop {
+            if self.in_think {
+                let close = ["</think>", "</thought>"]
+                    .into_iter()
+                    .filter_map(|t| self.buf.find(t).map(|p| (p, t.len())))
+                    .min_by_key(|(p, _)| *p);
+                if let Some((pos, len)) = close {
+                    let chunk: String = self.buf.drain(..pos).collect();
+                    self.buf.drain(..len);
+                    self.in_think = false;
+                    if !chunk.is_empty() {
+                        emit(ProviderStreamEvent::ThinkingDelta(chunk.clone()));
+                        out_parts.push(CanonicalPart::Thinking { text: chunk, signature: None });
+                    }
+                    continue;
+                }
+                let keep = if final_flush { 0 } else { partial_tag_suffix_len(&self.buf, &["</think>", "</thought>"]) };
+                let emit_len = self.buf.len().saturating_sub(keep);
+                if emit_len > 0 {
+                    let chunk: String = self.buf.drain(..emit_len).collect();
+                    emit(ProviderStreamEvent::ThinkingDelta(chunk.clone()));
+                    out_parts.push(CanonicalPart::Thinking { text: chunk, signature: None });
+                }
+                break;
+            } else {
+                let open = ["<think>", "<thought>"]
+                    .into_iter()
+                    .filter_map(|t| self.buf.find(t).map(|p| (p, t.len())))
+                    .min_by_key(|(p, _)| *p);
+                if let Some((pos, len)) = open {
+                    let chunk: String = self.buf.drain(..pos).collect();
+                    self.buf.drain(..len);
+                    self.in_think = true;
+                    if !chunk.is_empty() {
+                        emit(ProviderStreamEvent::TextDelta(chunk.clone()));
+                        out_parts.push(CanonicalPart::Text { text: chunk });
+                    }
+                    continue;
+                }
+                let keep = if final_flush { 0 } else { partial_tag_suffix_len(&self.buf, &["<think>", "<thought>"]) };
+                let emit_len = self.buf.len().saturating_sub(keep);
+                if emit_len > 0 {
+                    let chunk: String = self.buf.drain(..emit_len).collect();
+                    emit(ProviderStreamEvent::TextDelta(chunk.clone()));
+                    out_parts.push(CanonicalPart::Text { text: chunk });
+                }
+                break;
+            }
+        }
+    }
+}
+
 pub fn apply_gemini_candidate_parts<F>(
     candidate_content: &Value,
     out_parts: &mut Vec<CanonicalPart>,
     call_counter: &mut usize,
+    splitter: &mut ThinkStreamSplitter,
     emit: &mut F,
 ) where
     F: FnMut(ProviderStreamEvent),
@@ -158,15 +250,7 @@ pub fn apply_gemini_candidate_parts<F>(
                 }
                 out_parts.push(CanonicalPart::Thinking { text: t.to_string(), signature: sig.clone() });
             } else if !t.is_empty() {
-                let (inline_thought, clean) = split_think_tags(t);
-                if !inline_thought.is_empty() {
-                    emit(ProviderStreamEvent::ThinkingDelta(inline_thought.clone()));
-                    out_parts.push(CanonicalPart::Thinking { text: inline_thought, signature: None });
-                }
-                if !clean.is_empty() {
-                    emit(ProviderStreamEvent::TextDelta(clean.clone()));
-                    out_parts.push(CanonicalPart::Text { text: clean });
-                }
+                splitter.push(t, out_parts, emit);
             }
         }
         if let Some(fc) = p.get("functionCall") {

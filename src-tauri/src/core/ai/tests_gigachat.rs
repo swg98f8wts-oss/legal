@@ -239,3 +239,66 @@ async fn test_gigachat_vision_files_upload_and_test_connection() {
     assert!(reqs[0].starts_with("POST /v1/files "));
     assert!(reqs[1].contains("\"attachments\":[\"file-giga-1\"]"));
 }
+
+#[tokio::test]
+async fn test_gigachat_vision_files_401_refreshes_token_and_sse_object_tool_args() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    let oauth_hits = Arc::new(AtomicUsize::new(0));
+    let files_hits = Arc::new(AtomicUsize::new(0));
+    let (oh, fh) = (Arc::clone(&oauth_hits), Arc::clone(&files_hits));
+
+    tokio::spawn(async move {
+        for _ in 0..8 {
+            let Ok((mut sock, _)) = listener.accept().await else { break };
+            let raw = read_req(&mut sock).await;
+            let resp = if raw.starts_with("POST /oauth ") {
+                let n = oh.fetch_add(1, Ordering::SeqCst) + 1;
+                let exp = chrono::Utc::now().timestamp_millis() + 1_800_000;
+                let body = format!(r#"{{"access_token":"gtok-{n}","expires_at":{exp}}}"#);
+                format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+            } else if raw.starts_with("POST /v1/files ") {
+                let f = fh.fetch_add(1, Ordering::SeqCst) + 1;
+                if f == 1 {
+                    "HTTP/1.1 401 Unauthorized\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".to_string()
+                } else {
+                    let body = r#"{"id":"file-refreshed"}"#;
+                    format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                }
+            } else {
+                let sse = concat!(
+                    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"gc_obj\",\"type\":\"function\",\"function\":{\"name\":\"search_laws\",\"arguments\":{\"query\":\"395\"}}}]}}]}\n\n",
+                    "data: [DONE]\n\n"
+                );
+                format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse}", sse.len())
+            };
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let cfg = AiConfig {
+        mode: "openai".into(),
+        provider: Some(ProviderKind::GigaChat),
+        base_url: format!("http://{addr}/v1"),
+        api_key: "B64_FILES_401_TEST".into(),
+        model: "GigaChat-4".into(),
+        gigachat_oauth_url: format!("http://{addr}/oauth"),
+        ..AiConfig::default()
+    };
+    let req = ProviderRequest {
+        messages: vec![CanonicalMessage {
+            role: CanonicalRole::User,
+            parts: vec![
+                CanonicalPart::Text { text: "Проверь".into() },
+                CanonicalPart::ImageBase64 { mime: "image/png".into(), data: "iVBORw0KGgo=".into() },
+            ],
+        }],
+        stream: true,
+        ..ProviderRequest::default()
+    };
+    let res = stream_provider_round(&cfg, &req, never_cancel_rx(), |_| {}).await.expect("401 on /files must refresh and succeed");
+    assert_eq!(oauth_hits.load(Ordering::SeqCst), 2);
+    let calls = res.tool_calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].2["query"], "395");
+}

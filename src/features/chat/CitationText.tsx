@@ -128,7 +128,39 @@ function renderInline(
 }
 
 function splitTableRow(line: string): string[] {
-  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+  const cells: string[] = [];
+  let current = "";
+  let bracketDepth = 0;
+
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === "\\" && trimmed[i + 1] === "|") {
+      current += "|";
+      i += 1;
+      continue;
+    }
+    if (ch === "[" && trimmed[i + 1] === "[") {
+      bracketDepth += 1;
+      current += "[[";
+      i += 1;
+      continue;
+    }
+    if (ch === "]" && trimmed[i + 1] === "]" && bracketDepth > 0) {
+      bracketDepth -= 1;
+      current += "]]";
+      i += 1;
+      continue;
+    }
+    if (ch === "|" && bracketDepth === 0) {
+      cells.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current.trim());
+  return cells;
 }
 
 function isTableSeparator(line: string): boolean {

@@ -192,8 +192,12 @@ impl GigaSseAccumulator {
                     if let Some(n) = f.get("name").and_then(Value::as_str).filter(|s| !s.is_empty()) {
                         if entry.1.is_empty() { entry.1 = n.to_string(); }
                     }
-                    if let Some(a) = f.get("arguments").and_then(Value::as_str) {
-                        entry.2.push_str(a);
+                    if let Some(a) = f.get("arguments") {
+                        match a {
+                            Value::String(s) => entry.2.push_str(s),
+                            Value::Object(_) => entry.2 = a.to_string(),
+                            _ => {}
+                        }
                     }
                 }
             }

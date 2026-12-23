@@ -28,6 +28,11 @@ fn gigachat_base(cfg: &AiConfig) -> &str {
     if b.is_empty() { DEFAULT_GIGACHAT_BASE } else { b }
 }
 
+enum UploadResult<T> {
+    Ok(T),
+    Unauthorized,
+}
+
 async fn upload_image_attachment(
     client: &reqwest::Client,
     base: &str,
@@ -35,7 +40,7 @@ async fn upload_image_attachment(
     mime: &str,
     data_b64: &str,
     cancel_rx: &mut CancelRx,
-) -> Result<String, AppError> {
+) -> Result<UploadResult<String>, AppError> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(data_b64.trim())
         .map_err(|e| AppError::Validation(format!("Некорректное изображение base64: {e}")))?;
@@ -54,16 +59,20 @@ async fn upload_image_attachment(
     let resp = run_or_cancel(async {
         req.send().await.map_err(|e| AppError::Network(format!("Ошибка загрузки изображения в GigaChat: {e}")))
     }, cancel_rx).await?;
+    if resp.status().as_u16() == 401 {
+        return Ok(UploadResult::Unauthorized);
+    }
     if !resp.status().is_success() {
         let st = resp.status();
         return Err(map_provider_http_error(st, &resp.text().await.unwrap_or_default(), &url, "GigaChat"));
     }
     let parsed: Value = resp.json().await.map_err(|e| AppError::Network(format!("Некорректный ответ /files GigaChat: {e}")))?;
-    parsed
+    let id = parsed
         .get("id")
         .and_then(Value::as_str)
         .map(str::to_string)
-        .ok_or_else(|| AppError::Network("GigaChat /files не вернул id загруженного изображения".into()))
+        .ok_or_else(|| AppError::Network("GigaChat /files не вернул id загруженного изображения".into()))?;
+    Ok(UploadResult::Ok(id))
 }
 
 async fn upload_all_images(
@@ -72,21 +81,23 @@ async fn upload_all_images(
     token: &str,
     req: &ProviderRequest,
     cancel_rx: &mut CancelRx,
-) -> Result<Vec<(usize, Vec<String>)>, AppError> {
+) -> Result<UploadResult<Vec<(usize, Vec<String>)>>, AppError> {
     let mut mapped = Vec::new();
     for (idx, msg) in req.messages.iter().enumerate() {
         let mut ids = Vec::new();
         for p in &msg.parts {
             if let CanonicalPart::ImageBase64 { mime, data } = p {
-                let fid = upload_image_attachment(client, base, token, mime, data, cancel_rx).await?;
-                ids.push(fid);
+                match upload_image_attachment(client, base, token, mime, data, cancel_rx).await? {
+                    UploadResult::Ok(fid) => ids.push(fid),
+                    UploadResult::Unauthorized => return Ok(UploadResult::Unauthorized),
+                }
             }
         }
         if !ids.is_empty() {
             mapped.push((idx, ids));
         }
     }
-    Ok(mapped)
+    Ok(UploadResult::Ok(mapped))
 }
 
 pub async fn stream_round<F>(
@@ -109,7 +120,17 @@ where
 
     for attempt in 0..4usize {
         let token = get_access_token(&client, cfg, &mut cancel_rx).await?;
-        let attachments = upload_all_images(&client, base, &token, req, &mut cancel_rx).await?;
+        let attachments = match upload_all_images(&client, base, &token, req, &mut cancel_rx).await? {
+            UploadResult::Ok(a) => a,
+            UploadResult::Unauthorized => {
+                if !refreshed_after_401 && !cfg.gigachat_oauth_url.trim().is_empty() {
+                    refreshed_after_401 = true;
+                    invalidate_token(cfg);
+                    continue;
+                }
+                return Err(map_provider_http_error(reqwest::StatusCode::UNAUTHORIZED, "{}", &format!("{base}/files"), model));
+            }
+        };
         let wire_msgs = encode_gigachat_messages(&req.system, &req.messages, &attachments);
 
         let mut body = json!({

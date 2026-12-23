@@ -124,17 +124,30 @@ pub fn run_local_agent(db: &Database, thread_id: Option<&str>, prompt: &str, ctx
         let res = call_and_trace(db, &mut traces, "calculate_state_duty", json!({ "court_type": court, "claim_kind": "property", "party_kind": "organization", "claim_amount": amt }), "Выполнен расчёт госпошлины по 259-ФЗ").unwrap_or(Value::Null);
         format!("**Расчёт госпошлины ({court}):**\nСумма: {:.2} ₽\nФормула: {}\nОснование: {}", res["duty_kopecks"].as_f64().unwrap_or(0.0) / 100.0, res["formula_text"].as_str().unwrap_or("—"), res["legal_basis"].as_str().unwrap_or("НК РФ"))
     } else if low.contains("практик") || low.contains("пленум") || low.contains("судебн") {
-        let article_ref = parse_citations(prompt).into_iter().next().map(|c| format!("{}:{}", c.code_id, c.article_num));
-        let stop = ["подбери", "подобрать", "найди", "найти", "покажи", "судебную", "судебная", "практику", "практика", "по", "ст", "статье", "статья", "дела", "дело", "для", "в", "рф"];
-        let clean_q: String = low
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|w| !w.is_empty() && !stop.contains(w))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let query_arg = if article_ref.is_some() { "" } else { clean_q.as_str() };
-        let res = call_and_trace(db, &mut traces, "search_practice", json!({ "query": query_arg, "article_ref": article_ref, "limit": 5 }), "Подобрана судебная практика").unwrap_or(Value::Null);
-        let lines: Vec<String> = res["items"].as_array().into_iter().flatten().map(|c| format!("• **{}** ({}) — {}", c["case_number"].as_str().unwrap_or(""), c["court_name"].as_str().unwrap_or(""), c["legal_position"].as_str().unwrap_or(""))).collect();
-        if lines.is_empty() { "Подходящих позиций в локальной базе практики не найдено.".into() } else { format!("### Подобранная судебная практика\n\n{}", lines.join("\n\n")) }
+        if !ctx.use_practice {
+            "Источник «Судебная практика» отключён в меню «Источники».".into()
+        } else {
+            let article_ref = parse_citations(prompt).into_iter().next().map(|c| format!("{}:{}", c.code_id, c.article_num));
+            let stop = ["подбери", "подобрать", "найди", "найти", "покажи", "судебную", "судебная", "практику", "практика", "по", "ст", "статье", "статья", "дела", "дело", "для", "в", "рф"];
+            let clean_q: String = low
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|w| !w.is_empty() && !stop.contains(w))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let query_arg = if article_ref.is_some() { "" } else { clean_q.as_str() };
+            let res = call_and_trace(db, &mut traces, "search_practice", json!({ "query": query_arg, "article_ref": article_ref, "limit": 5 }), "Подобрана судебная практика").unwrap_or(Value::Null);
+            let lines: Vec<String> = res["items"].as_array().into_iter().flatten().map(|c| format!("• **{}** ({}) — {}", c["case_number"].as_str().unwrap_or(""), c["court_name"].as_str().unwrap_or(""), c["legal_position"].as_str().unwrap_or(""))).collect();
+            if lines.is_empty() { "Подходящих позиций в локальной базе практики не найдено.".into() } else { format!("### Подобранная судебная практика\n\n{}", lines.join("\n\n")) }
+        }
+    } else if !ctx.use_codes {
+        if ctx.use_practice {
+            let article_ref = parse_citations(prompt).into_iter().next().map(|c| format!("{}:{}", c.code_id, c.article_num));
+            let res = call_and_trace(db, &mut traces, "search_practice", json!({ "query": if article_ref.is_some() { "" } else { prompt }, "article_ref": article_ref, "limit": 5 }), "Подобрана судебная практика").unwrap_or(Value::Null);
+            let lines: Vec<String> = res["items"].as_array().into_iter().flatten().map(|c| format!("• **{}** ({}) — {}", c["case_number"].as_str().unwrap_or(""), c["court_name"].as_str().unwrap_or(""), c["legal_position"].as_str().unwrap_or(""))).collect();
+            if lines.is_empty() { "Источник «Кодексы РФ» отключён, а подходящей практики по запросу не найдено.".into() } else { format!("### Подобранная судебная практика\n\n{}", lines.join("\n\n")) }
+        } else {
+            "Источник «Кодексы РФ» отключён в меню «Источники».".into()
+        }
     } else {
         let mut out: Vec<String> = parse_citations(prompt).iter().take(3).filter_map(|c| {
             call_and_trace(db, &mut traces, "get_article", json!({ "code_id": c.code_id, "article_num": c.article_num }), &format!("Найдена ст. {} ({})", c.article_num, c.code_id))
@@ -257,6 +270,14 @@ pub async fn run_local_agent_async(
                     format!("• **{t}** — {s} [{t}]({u})")
                 }).collect();
                 turn.content.push_str(&format!("\n\n### Актуальные источники из интернета\n\n{}", web_lines.join("\n")));
+                let updated_tools_json = serde_json::to_string(&turn.tool_calls)?;
+                let _ = db.with_conn(|conn| {
+                    conn.execute(
+                        "UPDATE chat_messages SET content = ?1, tool_calls_json = ?2 WHERE id = ?3",
+                        rusqlite::params![turn.content, updated_tools_json, turn.assistant_message_id],
+                    )?;
+                    Ok(())
+                });
             }
         }
     }

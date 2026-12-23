@@ -182,6 +182,9 @@ where
             acc.push_bytes(&bytes, &mut emit);
         }
         acc.finish(&mut emit);
+        if let Some(err_msg) = acc.stream_error {
+            return Err(AppError::Network(format!("Ошибка Anthropic API: {err_msg}")));
+        }
         return Ok(acc.into_response());
     }
     Err(AppError::Network("Превышен лимит повторных попыток к Anthropic API".into()))

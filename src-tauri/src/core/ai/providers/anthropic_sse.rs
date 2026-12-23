@@ -15,6 +15,7 @@ pub struct AnthropicSseAccumulator {
     buffer: Vec<u8>,
     blocks: BTreeMap<usize, BlockAcc>,
     finish_reason: Option<String>,
+    pub stream_error: Option<String>,
 }
 
 impl AnthropicSseAccumulator {
@@ -128,6 +129,14 @@ impl AnthropicSseAccumulator {
                 if let Some(sr) = val.pointer("/delta/stop_reason").and_then(Value::as_str) {
                     self.finish_reason = Some(sr.to_string());
                 }
+            }
+            "error" => {
+                let msg = val
+                    .pointer("/error/message")
+                    .or_else(|| val.get("message"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("Ошибка потока Anthropic SSE");
+                self.stream_error = Some(msg.to_string());
             }
             _ => {}
         }

@@ -158,3 +158,18 @@ async fn test_check_citations_tool_returns_statuses() {
     let items = res["items"].as_array().expect("items");
     assert_eq!(items.len(), 2);
 }
+
+#[test]
+fn test_fetch_webpage_blocks_ipv4_mapped_ipv6_ssrf() {
+    for blocked in [
+        "http://[::ffff:127.0.0.1]/secret",
+        "http://[::ffff:169.254.169.254]/latest/meta-data/",
+        "http://[::ffff:10.0.0.1]/admin",
+        "http://[::ffff:192.168.1.1]/",
+    ] {
+        assert!(
+            validate_public_url(blocked).is_err(),
+            "must block IPv4-mapped IPv6 SSRF URL: {blocked}"
+        );
+    }
+}

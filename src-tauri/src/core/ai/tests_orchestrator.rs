@@ -210,3 +210,23 @@ async fn test_local_agent_respects_disabled_sources() {
     assert!(turn.tool_calls.is_empty(), "must not invoke disabled tools");
     assert!(turn.content.contains("отключен") || turn.content.contains("источник"));
 }
+
+#[tokio::test]
+async fn test_local_agent_partial_toggles_respect_disabled_codes() {
+    let db = seeded_db();
+    let ctx = ChatContext {
+        use_codes: false,
+        use_practice: true,
+        use_files: false,
+        use_web: false,
+        ..ChatContext::default()
+    };
+    let turn = run_local_agent_async(&db, None, "Расскажи про ст. 395 ГК РФ", &ctx, &Default::default())
+        .await
+        .expect("local agent ok");
+    assert!(
+        !turn.tool_calls.iter().any(|t| t.name == "get_article" || t.name == "search_laws"),
+        "disabled use_codes must never invoke law tools in local_demo: {:?}",
+        turn.tool_calls
+    );
+}

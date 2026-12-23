@@ -212,7 +212,7 @@ describe("ChatView (AI Assistant Home)", () => {
     mocks.sendChatMessage.mockRejectedValueOnce(new Error("Ошибка сети ИИ-провайдера"));
     mocks.sendChatMessage.mockResolvedValueOnce({
       thread_id: "t-md", user_message_id: "u-2", assistant_message_id: "a-2",
-      content: "| Норма | Сумма |\n| --- | --- |\n| ст. 395 ГК РФ | 100 000 ₽ |\n\nФакт из [[vault:f1:c1|Договор, стр. 2]].",
+      content: "| Норма | Сумма |\n| --- | --- |\n| ст. 395 ГК РФ | 100 000 ₽ |\n| [[vault:f1:c1|Договор, стр. 2]] | Риск |",
       tool_calls: [], linked_doc_id: null, rollback_version_id: null,
     });
 
