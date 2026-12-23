@@ -6,6 +6,7 @@ use crate::core::ai::history::{ensure_thread, load_thread_messages, save_chat_me
 use crate::core::ai::openai_sse::{
     build_streaming_client, map_http_status_error_with_ctx, parse_retry_after_secs,
 };
+use crate::core::ai::sse_parser::split_think_tags;
 use crate::core::ai::{
     build_context_note, AiConfig, AssistantTurn, ChatContext, StreamEventPayload, ToolTraceItem,
 };
@@ -13,9 +14,13 @@ use crate::core::tools::{execute_tool, run_web_search, tool_schemas_with_web};
 use crate::core::AppError;
 use crate::db::Database;
 
-const MAX_TOOL_ROUNDS: usize = 6;
+const MAX_TOOL_ROUNDS: usize = 8;
+const FINAL_SYNTHESIS_NUDGE: &str = "Все необходимые инструменты уже выполнены и их результаты приведены выше. \
+Теперь дай пользователю полный, структурированный и подробный итоговый ответ на русском языке со ссылками на статьи кодексов РФ и найденные источники [Название](https://...). \
+Не перечисляй свои шаги поиска и не вызывай инструменты.";
 const SYSTEM_PROMPT: &str = "Ты — ИИ-агент российского юриста в приложении Legal. \
 Опирайся на законодательство РФ и используй инструменты Tool Bus. \
+Сделай 1–3 целевых вызова инструментов и сразу дай полный, структурированный итоговый ответ пользователю на русском языке (не ограничивайся описанием шагов поиска). \
 При редактировании открытого документа вызывай update_document с его doc_id. \
 Если используешь web_search, в конце каждого абзаца с фактами из интернета добавляй ссылку в формате Markdown [Название](https://...) для отображения кнопки-источника. \
 Всегда указывай точные ссылки на статьи кодексов РФ (например, ст. 395 ГК РФ).";
@@ -226,9 +231,11 @@ where
     let (mut traces, mut linked_doc_id, mut rollback_version_id, mut final_text) = (Vec::new(), None, None, String::new());
     for _round in 0..MAX_TOOL_ROUNDS {
         let model_content = call_gemini_native_round(&client, cfg, &system_text, &contents, Some(&gemini_tools)).await?;
-        let (thoughts, text, calls) = extract_gemini_parts(&model_content);
-        if !thoughts.is_empty() {
-            emit(StreamEventPayload::Reasoning { thread_id: pending_tid.clone(), delta: thoughts });
+        let (thoughts, raw_text, calls) = extract_gemini_parts(&model_content);
+        let (inline_thought, text) = split_think_tags(&raw_text);
+        let combined_thoughts = [thoughts.trim(), inline_thought.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+        if !combined_thoughts.is_empty() {
+            emit(StreamEventPayload::Reasoning { thread_id: pending_tid.clone(), delta: combined_thoughts });
         }
         if calls.is_empty() {
             if !text.is_empty() {
@@ -275,6 +282,21 @@ where
         contents.push(json!({ "role": "user", "parts": fn_response_parts }));
     }
 
+    if final_text.trim().is_empty() {
+        contents.push(json!({ "role": "user", "parts": [{ "text": FINAL_SYNTHESIS_NUDGE }] }));
+        if let Ok(synth_content) = call_gemini_native_round(&client, cfg, &system_text, &contents, None).await {
+            let (thoughts, raw_text, _) = extract_gemini_parts(&synth_content);
+            let (inline_thought, clean) = split_think_tags(&raw_text);
+            let combined_thoughts = [thoughts.trim(), inline_thought.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+            if !combined_thoughts.is_empty() {
+                emit(StreamEventPayload::Reasoning { thread_id: pending_tid.clone(), delta: combined_thoughts });
+            }
+            if !clean.is_empty() {
+                emit(StreamEventPayload::Delta { thread_id: pending_tid.clone(), delta: clean.clone() });
+                final_text = clean;
+            }
+        }
+    }
     if final_text.trim().is_empty() && !traces.is_empty() {
         let lines: Vec<String> = traces.iter().map(|t| format!("• {}: {}", t.name, t.summary)).collect();
         final_text = format!("Выполнены шаги Агента:\n{}", lines.join("\n"));

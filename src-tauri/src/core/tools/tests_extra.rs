@@ -316,3 +316,77 @@ fn test_http_429_preserves_provider_reason_and_parses_retry_after() {
     assert_eq!(parse_retry_after_secs(None, 0), 2);
     assert_eq!(parse_retry_after_secs(None, 1), 5);
 }
+
+#[test]
+fn test_sse_strips_think_tags_into_reasoning_and_keeps_clean_answer() {
+    use crate::core::ai::sse_parser::split_think_tags;
+
+    let (t1, a1) = split_think_tags("<think>Шаг 1: поиск\nШаг 2: анализ</think>\nОтвет юриста.");
+    assert_eq!(t1, "Шаг 1: поиск\nШаг 2: анализ");
+    assert_eq!(a1, "Ответ юриста.");
+
+    let sse = concat!(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"<thi\"}}]}\n",
+        "data: {\"choices\":[{\"delta\":{\"content\":\"nk>Шаг 1. Поиск практики</think>\\nИтоговый вывод по ст. 395 ГК РФ.\"}}]}\n"
+    );
+    let mut acc = SseAccumulator::default();
+    let mut reason_buf = String::new();
+    let mut delta_buf = String::new();
+    acc.push_bytes(sse.as_bytes(), "t-think", &mut |ev| match ev {
+        StreamEventPayload::Reasoning { delta, .. } => reason_buf.push_str(&delta),
+        StreamEventPayload::Delta { delta, .. } => delta_buf.push_str(&delta),
+        _ => {}
+    });
+    acc.finish("t-think", &mut |ev| match ev {
+        StreamEventPayload::Reasoning { delta, .. } => reason_buf.push_str(&delta),
+        StreamEventPayload::Delta { delta, .. } => delta_buf.push_str(&delta),
+        _ => {}
+    });
+    let (content, _) = acc.into_parts();
+    assert!(reason_buf.contains("Шаг 1. Поиск практики"), "reason_buf={reason_buf:?}");
+    assert_eq!(content.trim(), "Итоговый вывод по ст. 395 ГК РФ.");
+    assert!(!content.contains("<think>"));
+    assert!(!delta_buf.contains("<think>"));
+}
+
+#[tokio::test]
+async fn test_tool_loop_synthesizes_final_answer_when_rounds_exhausted() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+    use crate::core::ai::{stream_openai_with_emitter, AiConfig};
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        for _ in 0..12 {
+            let Ok((mut sock, _)) = listener.accept().await else { break; };
+            let mut buf = vec![0u8; 32768];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req_str = String::from_utf8_lossy(&buf[..n]);
+            let has_tools = req_str.contains("\"tools\":");
+            let sse_body = if has_tools {
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_x\",\"type\":\"function\",\"function\":{\"name\":\"search_laws\",\"arguments\":\"{\\\"query\\\":\\\"395\\\"}\"}}]}}]}\n\ndata: [DONE]\n\n"
+            } else {
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Полный итоговый анализ практики по ст. 395 ГК РФ.\"}}]}\n\ndata: [DONE]\n\n"
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse_body}",
+                sse_body.len()
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    let db = seeded_db();
+    let cfg = AiConfig {
+        mode: "openai".into(),
+        base_url: format!("http://{addr}/v1"),
+        api_key: "sk-test".into(),
+        model: "test-model".into(),
+    };
+    let turn = stream_openai_with_emitter(&db, &cfg, None, "Проанализируй практику", &ChatContext::default(), |_| {})
+        .await
+        .expect("must synthesize final answer");
+    assert_eq!(turn.content.trim(), "Полный итоговый анализ практики по ст. 395 ГК РФ.");
+    assert!(!turn.tool_calls.is_empty());
+}

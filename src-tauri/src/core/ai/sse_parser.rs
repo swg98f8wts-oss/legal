@@ -19,6 +19,57 @@ pub struct SseAccumulator {
     pub reasoning: String,
     pub tool_calls: BTreeMap<usize, PendingToolCall>,
     buffer: Vec<u8>,
+    think_buf: String,
+    in_think: bool,
+}
+
+/// Splits `<think>...</think>` or `<thought>...</thought>` blocks out of raw model text
+/// into `(reasoning_text, clean_answer_text)`.
+pub fn split_think_tags(raw: &str) -> (String, String) {
+    let mut reasoning = String::new();
+    let mut answer = String::new();
+    let mut rest = raw;
+
+    while !rest.is_empty() {
+        let open = [("<think>", "</think>"), ("<thought>", "</thought>")]
+            .into_iter()
+            .filter_map(|(o, c)| rest.find(o).map(|pos| (pos, o, c)))
+            .min_by_key(|(pos, _, _)| *pos);
+
+        let Some((pos, open_tag, close_tag)) = open else {
+            answer.push_str(rest);
+            break;
+        };
+        answer.push_str(&rest[..pos]);
+        let after_open = &rest[pos + open_tag.len()..];
+        if let Some(end_pos) = after_open.find(close_tag) {
+            if !reasoning.is_empty() {
+                reasoning.push('\n');
+            }
+            reasoning.push_str(after_open[..end_pos].trim());
+            rest = &after_open[end_pos + close_tag.len()..];
+        } else {
+            if !reasoning.is_empty() {
+                reasoning.push('\n');
+            }
+            reasoning.push_str(after_open.trim());
+            break;
+        }
+    }
+    (reasoning.trim().to_string(), answer.trim().to_string())
+}
+
+fn partial_tag_suffix_len(s: &str, tags: &[&str]) -> usize {
+    let mut max_keep = 0usize;
+    for tag in tags {
+        let limit = s.len().min(tag.len().saturating_sub(1));
+        for k in 1..=limit {
+            if s.is_char_boundary(s.len() - k) && tag.starts_with(&s[s.len() - k..]) {
+                max_keep = max_keep.max(k);
+            }
+        }
+    }
+    max_keep
 }
 
 impl SseAccumulator {
@@ -47,6 +98,70 @@ impl SseAccumulator {
         if !self.buffer.is_empty() {
             let raw_line = std::mem::take(&mut self.buffer);
             self.process_raw_line(&raw_line, thread_id, emit);
+        }
+        self.flush_think_buf(thread_id, emit, true);
+    }
+
+    fn push_content_piece<F>(&mut self, piece: &str, thread_id: &str, emit: &mut F)
+    where
+        F: FnMut(StreamEventPayload),
+    {
+        self.think_buf.push_str(piece);
+        self.flush_think_buf(thread_id, emit, false);
+    }
+
+    fn flush_think_buf<F>(&mut self, thread_id: &str, emit: &mut F, final_flush: bool)
+    where
+        F: FnMut(StreamEventPayload),
+    {
+        loop {
+            if self.in_think {
+                let close = ["</think>", "</thought>"]
+                    .into_iter()
+                    .filter_map(|t| self.think_buf.find(t).map(|p| (p, t.len())))
+                    .min_by_key(|(p, _)| *p);
+                if let Some((pos, len)) = close {
+                    let chunk: String = self.think_buf.drain(..pos).collect();
+                    self.think_buf.drain(..len);
+                    self.in_think = false;
+                    if !chunk.is_empty() {
+                        self.reasoning.push_str(&chunk);
+                        emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), delta: chunk });
+                    }
+                    continue;
+                }
+                let keep = if final_flush { 0 } else { partial_tag_suffix_len(&self.think_buf, &["</think>", "</thought>"]) };
+                let emit_len = self.think_buf.len().saturating_sub(keep);
+                if emit_len > 0 {
+                    let chunk: String = self.think_buf.drain(..emit_len).collect();
+                    self.reasoning.push_str(&chunk);
+                    emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), delta: chunk });
+                }
+                break;
+            } else {
+                let open = ["<think>", "<thought>"]
+                    .into_iter()
+                    .filter_map(|t| self.think_buf.find(t).map(|p| (p, t.len())))
+                    .min_by_key(|(p, _)| *p);
+                if let Some((pos, len)) = open {
+                    let chunk: String = self.think_buf.drain(..pos).collect();
+                    self.think_buf.drain(..len);
+                    self.in_think = true;
+                    if !chunk.is_empty() {
+                        self.content.push_str(&chunk);
+                        emit(StreamEventPayload::Delta { thread_id: thread_id.to_string(), delta: chunk });
+                    }
+                    continue;
+                }
+                let keep = if final_flush { 0 } else { partial_tag_suffix_len(&self.think_buf, &["<think>", "<thought>"]) };
+                let emit_len = self.think_buf.len().saturating_sub(keep);
+                if emit_len > 0 {
+                    let chunk: String = self.think_buf.drain(..emit_len).collect();
+                    self.content.push_str(&chunk);
+                    emit(StreamEventPayload::Delta { thread_id: thread_id.to_string(), delta: chunk });
+                }
+                break;
+            }
         }
     }
 
@@ -127,11 +242,7 @@ impl SseAccumulator {
 
         if let Some(text) = delta.get("content").and_then(Value::as_str) {
             if !text.is_empty() {
-                self.content.push_str(text);
-                emit(StreamEventPayload::Delta {
-                    thread_id: thread_id.to_string(),
-                    delta: text.to_string(),
-                });
+                self.push_content_piece(text, thread_id, emit);
             }
         }
 
@@ -188,7 +299,11 @@ where
             emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), delta: thought.to_string() });
         }
     }
-    let text = msg.get("content").and_then(Value::as_str).unwrap_or("").to_string();
+    let raw_text = msg.get("content").and_then(Value::as_str).unwrap_or("");
+    let (inline_thought, text) = split_think_tags(raw_text);
+    if !inline_thought.is_empty() {
+        emit(StreamEventPayload::Reasoning { thread_id: thread_id.to_string(), delta: inline_thought });
+    }
     if !text.is_empty() {
         emit(StreamEventPayload::Delta { thread_id: thread_id.to_string(), delta: text.clone() });
     }

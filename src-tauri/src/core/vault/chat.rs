@@ -149,6 +149,16 @@ where
             }
             contents.push(json!({ "role": "user", "parts": fn_parts }));
         }
+        if final_raw.trim().is_empty() && !trace.is_empty() {
+            contents.push(json!({ "role": "user", "parts": [{ "text": "Инструменты архива выполнены. Сформулируй итоговый ответ пользователю строго по найденным фрагментам со ссылками [[S1|Файл, стр. N]]." }] }));
+            if let Ok(synth) = call_gemini_native_round(&client, cfg, &system_text, &contents, None).await {
+                let (_, text, _) = extract_gemini_parts(&synth);
+                if !text.trim().is_empty() {
+                    emit(StreamEventPayload::Delta { thread_id: stream_tid.clone(), delta: text.clone() });
+                    final_raw = text;
+                }
+            }
+        }
     } else {
         let mut messages = build_initial_messages(VAULT_SYSTEM_PROMPT, Some(&ctx_note), &history, prompt);
         let endpoint = format!("{}/chat/completions", cfg.base_url.trim_end_matches('/'));
@@ -172,6 +182,14 @@ where
                 emit(StreamEventPayload::ToolCall { thread_id: stream_tid.clone(), tool: item.clone() });
                 trace.push(item);
                 messages.push(json!({ "role": "tool", "tool_call_id": cid, "name": tc.name, "content": out_json }));
+            }
+        }
+        if final_raw.trim().is_empty() && !trace.is_empty() {
+            messages.push(json!({ "role": "user", "content": "Инструменты архива выполнены. Сформулируй итоговый ответ пользователю строго по найденным фрагментам со ссылками [[S1|Файл, стр. N]]." }));
+            if let Ok((text, _)) = send_completion_round(&client, &endpoint, &cfg.api_key, cfg.model.trim(), &messages, None, &stream_tid, &mut emit).await {
+                if !text.trim().is_empty() {
+                    final_raw = text;
+                }
             }
         }
     }

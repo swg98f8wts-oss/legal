@@ -17,9 +17,13 @@ use crate::db::Database;
 
 const AI_CONNECT_TIMEOUT_SECS: u64 = 12;
 const AI_READ_TIMEOUT_SECS: u64 = 90;
-const MAX_TOOL_ROUNDS: usize = 6;
+const MAX_TOOL_ROUNDS: usize = 8;
+const FINAL_SYNTHESIS_NUDGE: &str = "Все необходимые инструменты уже выполнены и их результаты приведены выше. \
+Теперь дай пользователю полный, структурированный и подробный итоговый ответ на русском языке со ссылками на статьи кодексов РФ и найденные источники [Название](https://...). \
+Не перечисляй свои шаги поиска и не вызывай инструменты.";
 const SYSTEM_PROMPT: &str = "Ты — ИИ-агент российского юриста в приложении Legal. \
 Опирайся на законодательство РФ и используй инструменты Tool Bus. \
+Сделай 1–3 целевых вызова инструментов и сразу дай полный, структурированный итоговый ответ пользователю на русском языке (не оставляй ответ пустым и не ограничивайся описанием шагов поиска). \
 При редактировании открытого документа вызывай update_document с его doc_id. \
 Если используешь web_search, в конце каждого абзаца с фактами из интернета добавляй ссылку в формате Markdown [Название](https://...) для отображения кнопки-источника. \
 Всегда указывай точные ссылки на статьи кодексов РФ (например, ст. 395 ГК РФ).";
@@ -330,6 +334,16 @@ where
         }
     }
 
+    if final_text.trim().is_empty() {
+        messages.push(json!({ "role": "user", "content": FINAL_SYNTHESIS_NUDGE }));
+        if let Ok((synth_text, _)) = send_completion_round(
+            &client, &endpoint, &cfg.api_key, cfg.model.trim(), &messages, None, &pending_tid, &mut emit,
+        ).await {
+            if !synth_text.trim().is_empty() {
+                final_text = synth_text;
+            }
+        }
+    }
     if final_text.trim().is_empty() && !traces.is_empty() {
         let lines: Vec<String> = traces.iter().map(|t| format!("• {}: {}", t.name, t.summary)).collect();
         final_text = format!("Выполнены шаги Агента:\n{}", lines.join("\n"));
