@@ -16,26 +16,30 @@ fn trace_call(db: &Database, traces: &mut Vec<ToolTraceItem>, name: &str, args: 
 pub fn run_deep_research(db: &Database, prompt: &str, ctx: &ChatContext, traces: &mut Vec<ToolTraceItem>) -> String {
     let mut law_lines = Vec::new();
     let cites = parse_citations(prompt);
-    for c in cites.iter().take(4) {
-        if let Some(a) = trace_call(db, traces, "get_article", json!({ "code_id": c.code_id, "article_num": c.article_num, "clause_num": c.clause_num }), &format!("Изучена ст. {} ({})", c.article_num, c.code_id)) {
-            let ex: String = a["body_text"].as_str().unwrap_or("").chars().take(240).collect();
-            law_lines.push(format!("• **Ст. {} {}** — {}: {ex}", a["article_num"].as_str().unwrap_or(""), a["code_title"].as_str().unwrap_or(a["short_code"].as_str().unwrap_or("")), a["title"].as_str().unwrap_or("")));
+    if ctx.use_codes {
+        for c in cites.iter().take(4) {
+            if let Some(a) = trace_call(db, traces, "get_article", json!({ "code_id": c.code_id, "article_num": c.article_num, "clause_num": c.clause_num }), &format!("Изучена ст. {} ({})", c.article_num, c.code_id)) {
+                let ex: String = a["body_text"].as_str().unwrap_or("").chars().take(240).collect();
+                law_lines.push(format!("• **Ст. {} {}** — {}: {ex}", a["article_num"].as_str().unwrap_or(""), a["code_title"].as_str().unwrap_or(a["short_code"].as_str().unwrap_or("")), a["title"].as_str().unwrap_or("")));
+            }
         }
-    }
-    if let Some(res) = trace_call(db, traces, "search_laws", json!({ "query": prompt, "limit": 5 }), "Глубокий поиск по 12 кодексам РФ") {
-        for a in res["items"].as_array().into_iter().flatten().take(4) {
-            law_lines.push(format!("• **Ст. {} {}** — {}: {}", a["article_num"].as_str().unwrap_or(""), a["short_code"].as_str().unwrap_or(""), a["title"].as_str().unwrap_or(""), a["snippet"].as_str().unwrap_or("")));
+        if let Some(res) = trace_call(db, traces, "search_laws", json!({ "query": prompt, "limit": 5 }), "Глубокий поиск по 12 кодексам РФ") {
+            for a in res["items"].as_array().into_iter().flatten().take(4) {
+                law_lines.push(format!("• **Ст. {} {}** — {}: {}", a["article_num"].as_str().unwrap_or(""), a["short_code"].as_str().unwrap_or(""), a["title"].as_str().unwrap_or(""), a["snippet"].as_str().unwrap_or("")));
+            }
         }
     }
     let art_ref = cites.first().map(|c| format!("{}:{}", c.code_id, c.article_num));
     let mut prac_lines = Vec::new();
-    if let Some(res) = trace_call(db, traces, "search_practice", json!({ "query": if art_ref.is_some() { "" } else { prompt }, "article_ref": art_ref, "limit": 4 }), "Анализ судебной практики и Пленумов ВС РФ") {
-        for c in res["items"].as_array().into_iter().flatten() {
-            prac_lines.push(format!("• **{}** ({}) — {}", c["case_number"].as_str().unwrap_or(""), c["court_name"].as_str().unwrap_or(""), c["legal_position"].as_str().unwrap_or("")));
+    if ctx.use_practice {
+        if let Some(res) = trace_call(db, traces, "search_practice", json!({ "query": if art_ref.is_some() { "" } else { prompt }, "article_ref": art_ref, "limit": 4 }), "Анализ судебной практики и Пленумов ВС РФ") {
+            for c in res["items"].as_array().into_iter().flatten() {
+                prac_lines.push(format!("• **{}** ({}) — {}", c["case_number"].as_str().unwrap_or(""), c["court_name"].as_str().unwrap_or(""), c["legal_position"].as_str().unwrap_or("")));
+            }
         }
     }
     let mut file_note = String::new();
-    if !ctx.attached_file_ids.is_empty() || ctx.client_id.is_some() {
+    if ctx.use_files && (!ctx.attached_file_ids.is_empty() || ctx.client_id.is_some()) {
         if let Some(res) = trace_call(db, traces, "search_client_files", json!({ "client_id": ctx.client_id, "query": prompt }), "Проверка материалов доверителя") {
             let cnt = res["items"].as_array().map_or(0, Vec::len);
             if cnt > 0 { file_note = format!("\n\n### 3. Материалы доверителя\nОбнаружено релевантных совпадений в документах клиента: {cnt}."); }

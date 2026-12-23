@@ -1,12 +1,11 @@
 use std::collections::HashSet;
-use std::time::Duration;
 
 use chrono::Utc;
 use rusqlite::params;
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use crate::core::ai::AiConfig;
+use crate::core::ai::{complete_text, AiConfig};
 use crate::core::vault::analysis::{
     extract_json_value, run_local_review_table, run_local_timeline, save_vault_analysis,
     AnalysisProgressEvent, ReviewColumnInput,
@@ -19,24 +18,7 @@ use crate::core::AppError;
 use crate::db::Database;
 
 async fn call_llm_text(cfg: &AiConfig, system: &str, user: &str) -> Result<String, AppError> {
-    let endpoint = format!("{}/chat/completions", cfg.base_url.trim_end_matches('/'));
-    let client = reqwest::Client::builder().timeout(Duration::from_secs(120)).build().map_err(|e| AppError::Network(e.to_string()))?;
-    let body = json!({
-        "model": cfg.model,
-        "temperature": 0.1,
-        "messages": [
-            { "role": "system", "content": system },
-            { "role": "user", "content": user }
-        ]
-    });
-    let resp = client.post(&endpoint).header("Authorization", format!("Bearer {}", cfg.api_key)).json(&body).send().await.map_err(|e| AppError::Network(e.to_string()))?;
-    let status = resp.status();
-    let raw = resp.text().await.map_err(|e| AppError::Network(e.to_string()))?;
-    if !status.is_success() {
-        return Err(AppError::Network(format!("ИИ-провайдер вернул HTTP {status}: {raw}")));
-    }
-    let parsed: Value = serde_json::from_str(&raw).map_err(|e| AppError::Network(e.to_string()))?;
-    Ok(parsed.pointer("/choices/0/message/content").and_then(Value::as_str).unwrap_or("").to_string())
+    complete_text(cfg, system, user).await
 }
 
 pub async fn run_review_table_analysis<F>(
@@ -52,7 +34,7 @@ pub async fn run_review_table_analysis<F>(
 where
     F: FnMut(AnalysisProgressEvent),
 {
-    if cfg.mode != "openai" || cfg.api_key.trim().is_empty() {
+    if !cfg.is_api_enabled() {
         return run_local_review_table(db, vault_id, analysis_id, title, file_ids, columns);
     }
 
@@ -116,7 +98,7 @@ pub async fn run_timeline_analysis(
     title: &str,
     file_ids: &[String],
 ) -> Result<VaultAnalysisRecord, AppError> {
-    if cfg.mode != "openai" || cfg.api_key.trim().is_empty() {
+    if !cfg.is_api_enabled() {
         return run_local_timeline(db, vault_id, title, file_ids);
     }
     let chunks = load_scoped_chunks(db, vault_id, file_ids)?;
@@ -166,7 +148,7 @@ pub async fn draft_document_from_vault(
     let chunks = load_scoped_chunks(db, vault_id, file_ids)?;
     let mut body_text = String::new();
 
-    if cfg.mode == "openai" && !cfg.api_key.trim().is_empty() {
+    if cfg.is_api_enabled() {
         let mut corpus = String::new();
         for (ch, fname) in chunks.iter().take(24) {
             corpus.push_str(&format!("\n[{} | {}]\n{}\n", fname, ch.location_label, ch.content));

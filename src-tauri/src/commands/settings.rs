@@ -3,7 +3,9 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::commands::AppState;
-use crate::core::ai::{test_ai_connection as run_ai_ping, AiConfig};
+use crate::core::ai::providers::test_provider_connection;
+use crate::core::ai::{AiConfig, WebSearchConfig};
+use crate::core::tools::run_hybrid_web_search;
 use crate::core::AppError;
 use crate::db::Database;
 
@@ -143,5 +145,15 @@ pub fn save_settings(state: State<'_, AppState>, settings: AppSettings) -> Resul
 
 #[tauri::command]
 pub async fn test_ai_connection(config: AiConfig) -> Result<String, AppError> {
-    run_ai_ping(&config).await
+    test_provider_connection(&config).await
+}
+
+#[tauri::command]
+pub async fn test_web_search(config: WebSearchConfig, query: Option<String>) -> Result<serde_json::Value, AppError> {
+    let q = query
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("ключевая ставка ЦБ РФ 2026");
+    run_hybrid_web_search(&config, q, 3, false, true).await
 }

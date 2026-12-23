@@ -6,7 +6,7 @@ use crate::commands::settings::load_app_settings;
 use crate::commands::AppState;
 use crate::core::ai::{
     delete_chat_thread as core_delete_thread, list_chat_threads as core_list_threads,
-    load_thread_messages, run_local_agent, stream_openai_with_emitter, AssistantTurn, ChatContext,
+    load_thread_messages, run_agent_chat, run_local_agent_async, AssistantTurn, ChatContext,
     ChatMessageRecord, ChatThreadRecord, StreamEventPayload,
 };
 use crate::core::citations::parse_citations;
@@ -45,6 +45,15 @@ pub fn delete_chat_thread(state: State<'_, AppState>, thread_id: String) -> Resu
 }
 
 #[tauri::command]
+pub fn cancel_chat_stream(state: State<'_, AppState>, request_id: String) -> Result<bool, AppError> {
+    let key = request_id.trim();
+    if key.is_empty() {
+        return Ok(false);
+    }
+    Ok(state.cancel.cancel(key))
+}
+
+#[tauri::command]
 pub async fn send_chat_message(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -55,27 +64,44 @@ pub async fn send_chat_message(
         return Err(AppError::Validation("Сообщение не может быть пустым".into()));
     }
     let settings = load_app_settings(&state.db)?;
-    if settings.ai.mode == "openai" {
-        stream_openai_with_emitter(
+    let req_id = request
+        .context
+        .request_id
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let mut ctx = request.context;
+    ctx.request_id = Some(req_id.clone());
+
+    if settings.ai.is_api_enabled() {
+        let (_guard, cancel_rx) = state.cancel.register(&req_id);
+        run_agent_chat(
             &state.db,
             &settings.ai,
             request.thread_id.as_deref(),
             prompt,
-            &request.context,
+            &ctx,
+            cancel_rx,
             |ev| {
                 let _ = app.emit("chat:stream", &ev);
             },
         )
         .await
     } else {
-        let turn = run_local_agent(&state.db, request.thread_id.as_deref(), prompt, &request.context)?;
-        let req_id = request.context.request_id.clone();
+        let turn = run_local_agent_async(
+            &state.db,
+            request.thread_id.as_deref(),
+            prompt,
+            &ctx,
+            &settings.ai.web_search,
+        )
+        .await?;
         for tc in &turn.tool_calls {
             let _ = app.emit(
                 "chat:stream",
                 &StreamEventPayload::ToolCall {
                     thread_id: turn.thread_id.clone(),
-                    request_id: req_id.clone(),
+                    request_id: Some(req_id.clone()),
                     tool: tc.clone(),
                 },
             );
@@ -84,11 +110,14 @@ pub async fn send_chat_message(
             "chat:stream",
             &StreamEventPayload::Delta {
                 thread_id: turn.thread_id.clone(),
-                request_id: req_id.clone(),
+                request_id: Some(req_id.clone()),
                 delta: turn.content.clone(),
             },
         );
-        let _ = app.emit("chat:stream", &StreamEventPayload::Done { request_id: req_id, turn: turn.clone() });
+        let _ = app.emit(
+            "chat:stream",
+            &StreamEventPayload::Done { request_id: Some(req_id), turn: turn.clone() },
+        );
         Ok(turn)
     }
 }

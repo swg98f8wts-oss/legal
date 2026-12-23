@@ -16,7 +16,7 @@ use crate::core::vault::analysis::{
 use crate::core::vault::analysis_llm::{
     draft_document_from_vault as core_draft_doc, run_review_table_analysis, run_timeline_analysis,
 };
-use crate::core::vault::chat::{run_local_vault_chat, stream_vault_chat};
+use crate::core::vault::chat::{run_local_vault_chat, stream_vault_chat_cancellable};
 use crate::core::vault::ocr::{run_vision_ocr, OcrPageInput};
 use crate::core::vault::storage::{
     attach_legal_doc_to_vault, create_vault_folder as core_create_folder,
@@ -141,6 +141,8 @@ pub struct SendVaultChatRequest {
     #[serde(default)]
     pub file_ids: Vec<String>,
     pub prompt: String,
+    #[serde(default)]
+    pub request_id: Option<String>,
 }
 
 #[tauri::command]
@@ -154,18 +156,34 @@ pub async fn send_vault_chat_message(
         return Err(AppError::Validation("Сообщение не может быть пустым".into()));
     }
     let settings = load_app_settings(&state.db)?;
-    if settings.ai.mode == "openai" && !settings.ai.api_key.trim().is_empty() {
-        stream_vault_chat(&state.db, &settings.ai, &request.vault_id, request.thread_id.as_deref(), &request.file_ids, prompt, |ev| {
-            let _ = app.emit("vault:chat_stream", &ev);
-        })
+    let req_id = request
+        .request_id
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    if settings.ai.is_api_enabled() {
+        let (_guard, cancel_rx) = state.cancel.register(&req_id);
+        stream_vault_chat_cancellable(
+            &state.db,
+            &settings.ai,
+            &request.vault_id,
+            request.thread_id.as_deref(),
+            &request.file_ids,
+            prompt,
+            Some(req_id),
+            cancel_rx,
+            |ev| {
+                let _ = app.emit("vault:chat_stream", &ev);
+            },
+        )
         .await
     } else {
         let turn = run_local_vault_chat(&state.db, &request.vault_id, request.thread_id.as_deref(), &request.file_ids, prompt)?;
         for tc in &turn.tool_calls {
-            let _ = app.emit("vault:chat_stream", &StreamEventPayload::ToolCall { thread_id: turn.thread_id.clone(), request_id: None, tool: tc.clone() });
+            let _ = app.emit("vault:chat_stream", &StreamEventPayload::ToolCall { thread_id: turn.thread_id.clone(), request_id: Some(req_id.clone()), tool: tc.clone() });
         }
-        let _ = app.emit("vault:chat_stream", &StreamEventPayload::Delta { thread_id: turn.thread_id.clone(), request_id: None, delta: turn.content.clone() });
-        let _ = app.emit("vault:chat_stream", &StreamEventPayload::Done { request_id: None, turn: turn.clone() });
+        let _ = app.emit("vault:chat_stream", &StreamEventPayload::Delta { thread_id: turn.thread_id.clone(), request_id: Some(req_id.clone()), delta: turn.content.clone() });
+        let _ = app.emit("vault:chat_stream", &StreamEventPayload::Done { request_id: Some(req_id), turn: turn.clone() });
         Ok(turn)
     }
 }

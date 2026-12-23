@@ -6,6 +6,9 @@ pub mod local_agent;
 pub mod local_deep;
 pub mod local_review;
 pub mod openai_sse;
+pub mod orchestrator;
+pub mod orchestrator_vault;
+pub mod prompts;
 pub mod providers;
 pub mod sse_parser;
 pub mod types;
@@ -14,6 +17,8 @@ pub mod types;
 mod tests_config;
 #[cfg(test)]
 mod tests_gigachat;
+#[cfg(test)]
+mod tests_orchestrator;
 #[cfg(test)]
 mod tests_providers;
 
@@ -29,8 +34,9 @@ pub use history::{
     delete_chat_thread, ensure_thread, list_chat_threads, load_thread_messages, save_chat_message,
     save_chat_message_with_reasoning, ChatMessageRecord, ChatThreadRecord,
 };
-pub use local_agent::run_local_agent;
+pub use local_agent::{run_local_agent, run_local_agent_async};
 pub use openai_sse::{stream_openai_with_emitter, test_ai_connection};
+pub use orchestrator::{complete_text, complete_vision, run_agent_chat, run_vault_agent_chat};
 pub use types::{
     CanonicalMessage, CanonicalPart, CanonicalRole, ProviderRequest, ProviderResponse,
     ProviderStreamEvent, ToolSpec,

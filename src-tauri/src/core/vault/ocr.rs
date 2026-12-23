@@ -1,12 +1,9 @@
-use std::time::Duration;
-
 use base64::Engine;
 use chrono::Utc;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 
-use crate::core::ai::AiConfig;
+use crate::core::ai::{complete_vision, AiConfig};
 use crate::core::vault::chunker::{chunk_plain_text, classify_document};
 use crate::core::vault::storage::{get_vault_file_detail, insert_chunks_tx};
 use crate::core::vault::types::VaultFileRecord;
@@ -78,54 +75,8 @@ pub fn save_ocr_pages_to_db(
 }
 
 async fn call_vision_ocr(cfg: &AiConfig, mime: &str, image_base64: &str) -> Result<String, AppError> {
-    let endpoint = format!("{}/chat/completions", cfg.base_url.trim_end_matches('/'));
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(90))
-        .build()
-        .map_err(|e| AppError::Network(format!("HTTP-клиент OCR: {e}")))?;
-
-    let body = json!({
-        "model": cfg.model,
-        "temperature": 0.0,
-        "messages": [{
-            "role": "user",
-            "content": [
-                {
-                    "type": "text",
-                    "text": "Дословно перенеси весь текст с этой страницы документа на русском языке, сохраняя номера пунктов, даты, реквизиты и структуру таблиц. Не добавляй вступлений и комментариев."
-                },
-                {
-                    "type": "image_url",
-                    "image_url": { "url": format!("data:{mime};base64,{image_base64}") }
-                }
-            ]
-        }]
-    });
-
-    let resp = client
-        .post(&endpoint)
-        .header("Authorization", format!("Bearer {}", cfg.api_key))
-        .header("Content-Type", "application/json")
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| AppError::Network(format!("Ошибка запроса Vision OCR: {e}")))?;
-
-    let status = resp.status();
-    let payload_text = resp.text().await.map_err(|e| AppError::Network(e.to_string()))?;
-    if !status.is_success() {
-        return Err(AppError::Network(format!("Vision OCR вернул HTTP {status}: {payload_text}")));
-    }
-
-    let parsed: Value = serde_json::from_str(&payload_text)
-        .map_err(|e| AppError::Network(format!("Некорректный JSON ответа OCR: {e}")))?;
-    let text = parsed
-        .pointer("/choices/0/message/content")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    Ok(text)
+    let instruction = "Дословно перенеси весь текст с этой страницы документа на русском языке, сохраняя номера пунктов, даты, реквизиты и структуру таблиц. Не добавляй вступлений и комментариев.";
+    complete_vision(cfg, instruction, mime, image_base64).await
 }
 
 /// Runs Vision OCR on supplied pages (or directly reads disk image for `.png`/`.jpg`/`.webp`),
@@ -140,9 +91,9 @@ pub async fn run_vision_ocr<F>(
 where
     F: FnMut(OcrProgressEvent),
 {
-    if cfg.mode == "local_demo" || cfg.api_key.trim().is_empty() {
+    if !cfg.is_api_enabled() {
         return Err(AppError::Validation(
-            "Для распознавания сканов (Vision OCR) подключите API-ключ модели с поддержкой изображений в «Настройки → ИИ-модель».".into(),
+            "Для распознавания сканов (Vision OCR) подключите API-провайдера с поддержкой изображений в «Настройки → ИИ-провайдер».".into(),
         ));
     }
 

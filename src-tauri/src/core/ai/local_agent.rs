@@ -1,11 +1,12 @@
 use serde_json::{json, Value};
 
+use crate::core::ai::config::WebSearchConfig;
 use crate::core::ai::history::{ensure_thread, save_chat_message};
 use crate::core::ai::local_deep::{run_deep_research, run_document_qa};
 use crate::core::ai::local_review::run_contract_review;
 use crate::core::ai::{AssistantTurn, ChatContext, ToolTraceItem};
 use crate::core::citations::parse_citations;
-use crate::core::tools::execute_tool;
+use crate::core::tools::{execute_tool, run_hybrid_web_search, ToolPolicy};
 use crate::core::AppError;
 use crate::db::Database;
 
@@ -151,4 +152,113 @@ pub fn run_local_agent(db: &Database, thread_id: Option<&str>, prompt: &str, ctx
 
     let assistant_msg_id = save_chat_message(db, &tid, "assistant", &reply, &traces, linked_doc_id.as_deref())?;
     Ok(AssistantTurn { thread_id: tid, user_message_id: user_msg_id, assistant_message_id: assistant_msg_id, content: reply, reasoning: String::new(), tool_calls: traces, linked_doc_id, rollback_version_id, doc_edit })
+}
+
+/// Policy-compliant async local agent: enforces all 4 source toggles and runs hybrid `web_search` when enabled.
+pub async fn run_local_agent_async(
+    db: &Database,
+    thread_id: Option<&str>,
+    prompt: &str,
+    ctx: &ChatContext,
+    web_cfg: &WebSearchConfig,
+) -> Result<AssistantTurn, AppError> {
+    let policy = ToolPolicy::from_context(ctx);
+    let has_doc = ctx.document_text.as_deref().is_some_and(|s| !s.trim().is_empty())
+        || ctx.selected_text.as_deref().is_some_and(|s| !s.trim().is_empty());
+
+    if !has_doc && !policy.use_codes && !policy.use_practice && !policy.use_files && !policy.use_web {
+        let tid = ensure_thread(db, thread_id, prompt, ctx.client_id.as_deref())?;
+        let user_msg_id = save_chat_message(db, &tid, "user", prompt, &[], None)?;
+        let reply = "Все источники ответа отключены в меню «Источники». Включите хотя бы один источник (Кодексы РФ, Судебная практика, Файлы доверителя или Интернет) и повторите запрос.".to_string();
+        let asst_id = save_chat_message(db, &tid, "assistant", &reply, &[], None)?;
+        return Ok(AssistantTurn {
+            thread_id: tid,
+            user_message_id: user_msg_id,
+            assistant_message_id: asst_id,
+            content: reply,
+            reasoning: String::new(),
+            tool_calls: Vec::new(),
+            linked_doc_id: None,
+            rollback_version_id: None,
+            doc_edit: None,
+        });
+    }
+
+    if !has_doc && policy.use_web && !policy.use_codes && !policy.use_practice && !policy.use_files {
+        let tid = ensure_thread(db, thread_id, prompt, ctx.client_id.as_deref())?;
+        let user_msg_id = save_chat_message(db, &tid, "user", prompt, &[], None)?;
+        let mut traces = Vec::new();
+        let reply = match run_hybrid_web_search(web_cfg, prompt, 5, ctx.deep_research, false).await {
+            Ok(val) => {
+                let items = val["items"].as_array().cloned().unwrap_or_default();
+                traces.push(ToolTraceItem {
+                    name: "web_search".into(),
+                    args: json!({ "query": prompt }),
+                    summary: format!("Поиск в интернете: {} (найдено: {})", prompt, items.len()),
+                    ok: true,
+                });
+                let lines: Vec<String> = items.iter().map(|it| {
+                    let t = it["title"].as_str().unwrap_or("Источник");
+                    let u = it["url"].as_str().unwrap_or("");
+                    let s = it["snippet"].as_str().unwrap_or("");
+                    format!("• **{t}** — {s} [{t}]({u})")
+                }).collect();
+                if lines.is_empty() {
+                    "По вашему запросу в интернете результатов не найдено.".into()
+                } else {
+                    format!("### Результаты поиска в интернете\n\n{}", lines.join("\n\n"))
+                }
+            }
+            Err(err) => {
+                traces.push(ToolTraceItem {
+                    name: "web_search".into(),
+                    args: json!({ "query": prompt }),
+                    summary: err.to_string(),
+                    ok: false,
+                });
+                format!("Не удалось выполнить поиск в интернете: {err}")
+            }
+        };
+        let asst_id = save_chat_message(db, &tid, "assistant", &reply, &traces, None)?;
+        return Ok(AssistantTurn {
+            thread_id: tid,
+            user_message_id: user_msg_id,
+            assistant_message_id: asst_id,
+            content: reply,
+            reasoning: String::new(),
+            tool_calls: traces,
+            linked_doc_id: None,
+            rollback_version_id: None,
+            doc_edit: None,
+        });
+    }
+
+    let mut filtered_ctx = ctx.clone();
+    if !policy.use_files {
+        filtered_ctx.attached_file_ids.clear();
+        filtered_ctx.client_id = None;
+    }
+    let mut turn = run_local_agent(db, thread_id, prompt, &filtered_ctx)?;
+    if policy.use_web && !has_doc {
+        if let Ok(val) = run_hybrid_web_search(web_cfg, prompt, 4, ctx.deep_research, false).await {
+            let items = val["items"].as_array().cloned().unwrap_or_default();
+            if !items.is_empty() {
+                let web_trace = ToolTraceItem {
+                    name: "web_search".into(),
+                    args: json!({ "query": prompt }),
+                    summary: format!("Поиск в интернете: {} (найдено: {})", prompt, items.len()),
+                    ok: true,
+                };
+                turn.tool_calls.push(web_trace);
+                let web_lines: Vec<String> = items.iter().map(|it| {
+                    let t = it["title"].as_str().unwrap_or("Источник");
+                    let u = it["url"].as_str().unwrap_or("");
+                    let s = it["snippet"].as_str().unwrap_or("");
+                    format!("• **{t}** — {s} [{t}]({u})")
+                }).collect();
+                turn.content.push_str(&format!("\n\n### Актуальные источники из интернета\n\n{}", web_lines.join("\n")));
+            }
+        }
+    }
+    Ok(turn)
 }
