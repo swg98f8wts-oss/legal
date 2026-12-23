@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUp, NavArrowRight, Suitcase } from "iconoir-react";
+import { ArrowLeft, ArrowUp, NavArrowRight, Square, Suitcase } from "iconoir-react";
 import { CitationText } from "@/features/chat/CitationText";
 import { ReasoningTrace } from "@/features/chat/ReasoningTrace";
 import { formatFileCountRu } from "@/features/vault/vaultConstants";
@@ -37,6 +37,7 @@ export function VaultChatView({
   const [streamText, setStreamText] = useState("");
   const [streamReasoning, setStreamReasoning] = useState("");
   const [streamTools, setStreamTools] = useState<ToolTraceItem[]>([]);
+  const activeReqIdRef = useRef<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,7 +50,10 @@ export function VaultChatView({
   useEffect(() => {
     let unlisten: (() => void) | null = null;
     void ipc.onVaultChatStream((ev) => {
-      if (ev.kind === "delta") setStreamText((s) => s + ev.delta);
+      if (ev.kind === "done") return;
+      if (ev.request_id && activeReqIdRef.current && ev.request_id !== activeReqIdRef.current) return;
+      if (ev.kind === "reset_delta") setStreamText("");
+      else if (ev.kind === "delta") setStreamText((s) => s + ev.delta);
       else if (ev.kind === "reasoning") setStreamReasoning((s) => s + ev.delta);
       else if (ev.kind === "tool_call") setStreamTools((arr) => [...arr, ev.tool]);
     }).then((fn) => { unlisten = fn; }).catch(() => {});
@@ -63,14 +67,17 @@ export function VaultChatView({
   async function handleSend(rawText?: string) {
     const text = (rawText ?? prompt).trim();
     if (!text || streaming) return;
+    const reqId = `vault-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    activeReqIdRef.current = reqId;
     setPrompt("");
     setStreaming(true);
     setStreamText("");
     setStreamReasoning("");
     setStreamTools([]);
 
+    const tmpId = `tmp-${Date.now()}`;
     const optimisticUser: ChatMessageRecord = {
-      id: `tmp-${Date.now()}`,
+      id: tmpId,
       thread_id: threadId ?? "pending",
       role: "user",
       content: text,
@@ -86,17 +93,33 @@ export function VaultChatView({
         thread_id: threadId,
         file_ids: scopeFileIds,
         prompt: text,
+        request_id: reqId,
       });
       if (!threadId) onThreadCreated(turn.thread_id);
       const updated = await ipc.getChatMessages(turn.thread_id);
       setMessages(updated);
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Ошибка ответа ИИ по архиву", "danger");
+      const rec = e && typeof e === "object" ? (e as { kind?: string; message?: string }) : null;
+      if (rec?.kind === "Cancelled") {
+        toast("Генерация остановлена");
+        setMessages((prev) => prev.filter((m) => m.id !== tmpId));
+        setPrompt(text);
+      } else {
+        toast(e instanceof Error ? e.message : rec?.message || "Ошибка ответа ИИ по архиву", "danger");
+      }
     } finally {
+      activeReqIdRef.current = null;
       setStreaming(false);
       setStreamText("");
       setStreamReasoning("");
       setStreamTools([]);
+    }
+  }
+
+  function handleStop() {
+    const reqId = activeReqIdRef.current;
+    if (reqId && typeof ipc.cancelChatStream === "function") {
+      void ipc.cancelChatStream(reqId).catch(() => {});
     }
   }
 
@@ -151,7 +174,9 @@ export function VaultChatView({
               </div>
             ) : (
               <div className="space-y-2">
-                {m.tool_calls.length > 0 && <ReasoningTrace isStreaming={false} tools={m.tool_calls} />}
+                {(m.tool_calls.length > 0 || Boolean(m.reasoning?.trim())) && (
+                  <ReasoningTrace isStreaming={false} tools={m.tool_calls} reasoningText={m.reasoning} />
+                )}
                 <CitationText text={m.content} onOpenCitation={openLawPeek} onOpenVaultSource={openVaultPeek} />
               </div>
             )}
@@ -181,14 +206,26 @@ export function VaultChatView({
           placeholder="Спросите по документам архива (Enter — отправить)..."
           className="max-h-[140px] flex-1 resize-none bg-transparent px-1.5 py-1 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
         />
-        <button
-          type="submit"
-          disabled={!prompt.trim() || streaming}
-          aria-label="Отправить вопрос по архиву"
-          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] disabled:opacity-40"
-        >
-          <ArrowUp width={16} height={16} strokeWidth={1.75} />
-        </button>
+        {streaming ? (
+          <button
+            type="button"
+            onClick={handleStop}
+            aria-label="Остановить генерацию"
+            title="Остановить генерацию"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] hover:opacity-85"
+          >
+            <Square width={12} height={12} strokeWidth={2} fill="currentColor" />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!prompt.trim()}
+            aria-label="Отправить вопрос по архиву"
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] disabled:opacity-40"
+          >
+            <ArrowUp width={16} height={16} strokeWidth={1.75} />
+          </button>
+        )}
       </form>
     </div>
   );
