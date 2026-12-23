@@ -46,10 +46,11 @@ export function ReasoningTrace({
   durationSec,
   isStreaming = false,
 }: ReasoningTraceProps) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(isStreaming);
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
+    setExpanded(isStreaming);
     if (!isStreaming) return;
     setElapsed(0);
     const id = window.setInterval(() => setElapsed((s) => s + 1), 1000);
@@ -59,7 +60,8 @@ export function ReasoningTrace({
   const hasBody = tools.length > 0 || reasoningText.trim().length > 0;
   if (!hasBody && !isStreaming) return null;
 
-  const open = isStreaming ? hasBody : expanded;
+  const canToggle = hasBody || isStreaming;
+  const open = canToggle && expanded;
 
   const title = isStreaming
     ? elapsed > 0
@@ -76,7 +78,7 @@ export function ReasoningTrace({
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => hasBody && setExpanded((prev) => !prev)}
+        onClick={() => canToggle && setExpanded((prev) => !prev)}
         className="group inline-flex cursor-pointer items-center gap-1.5 py-0.5 text-[13px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
       >
         <Sparks
@@ -86,7 +88,7 @@ export function ReasoningTrace({
           className={isStreaming ? "animate-pulse text-[var(--text-secondary)]" : "text-[var(--text-muted)]"}
         />
         <span className={isStreaming ? "shimmer-text" : ""}>{title}</span>
-        {hasBody && (
+        {canToggle && (
           open ? (
             <NavArrowDown width={13} height={13} strokeWidth={1.5} className="text-[var(--text-muted)]" />
           ) : (

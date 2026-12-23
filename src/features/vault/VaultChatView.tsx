@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUp, NavArrowRight, Square, Suitcase } from "iconoir-react";
+import { ArrowLeft, ArrowUp, NavArrowRight, Reply, Square, Suitcase, Xmark } from "iconoir-react";
 import { CitationText } from "@/features/chat/CitationText";
 import { ReasoningTrace } from "@/features/chat/ReasoningTrace";
+import { SelectionAskPopover } from "@/features/chat/SelectionAskPopover";
 import { formatFileCountRu } from "@/features/vault/vaultConstants";
 import { ipc } from "@/lib/ipc";
 import { useAppStore } from "@/store/useAppStore";
@@ -33,11 +34,14 @@ export function VaultChatView({
   const openVaultPeek = useAppStore((s) => s.openVaultPeek);
   const [messages, setMessages] = useState<ChatMessageRecord[]>([]);
   const [prompt, setPrompt] = useState("");
+  const [quotedText, setQuotedText] = useState<string | null>(null);
   const [streaming, setStreaming] = useState(false);
   const [streamText, setStreamText] = useState("");
   const [streamReasoning, setStreamReasoning] = useState("");
   const [streamTools, setStreamTools] = useState<ToolTraceItem[]>([]);
   const activeReqIdRef = useRef<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -66,11 +70,16 @@ export function VaultChatView({
   }, [messages.length, streamText, streamReasoning]);
 
   async function handleSend(rawText?: string) {
-    const text = (rawText ?? prompt).trim();
-    if (!text || streaming) return;
+    const baseText = (rawText ?? prompt).trim();
+    if (!baseText || streaming) return;
+    const activeQuote = rawText ? null : quotedText?.trim() || null;
+    const text = activeQuote
+      ? `${activeQuote.split(/\r?\n/).map((line) => `> ${line}`).join("\n")}\n\n${baseText}`
+      : baseText;
     const reqId = `vault-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     activeReqIdRef.current = reqId;
     setPrompt("");
+    setQuotedText(null);
     setStreaming(true);
     setStreamText("");
     setStreamReasoning("");
@@ -104,7 +113,8 @@ export function VaultChatView({
       if (rec?.kind === "Cancelled") {
         toast("Генерация остановлена");
         setMessages((prev) => prev.filter((m) => m.id !== tmpId));
-        setPrompt(text);
+        setPrompt(baseText);
+        if (activeQuote) setQuotedText(activeQuote);
       } else {
         toast(e instanceof Error ? e.message : rec?.message || "Ошибка ответа ИИ по архиву", "danger");
       }
@@ -143,7 +153,14 @@ export function VaultChatView({
         </span>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto py-6">
+      <div ref={listRef} className="relative min-h-0 flex-1 space-y-6 overflow-y-auto py-6">
+        <SelectionAskPopover
+          containerRef={listRef}
+          onAskSelection={(selected) => {
+            setQuotedText(selected);
+            inputRef.current?.focus();
+          }}
+        />
         {messages.length === 0 && !streaming && (
           <div className="mx-auto max-w-[600px] pt-10 text-center">
             <h2 className="font-serif text-[26px] font-normal text-[var(--text-primary)]">
@@ -174,7 +191,7 @@ export function VaultChatView({
                 {m.content}
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2" data-assistant-answer="true">
                 {(m.tool_calls.length > 0 || Boolean(m.reasoning?.trim())) && (
                   <ReasoningTrace isStreaming={false} tools={m.tool_calls} reasoningText={m.reasoning} />
                 )}
@@ -197,36 +214,58 @@ export function VaultChatView({
 
       <form
         onSubmit={(e) => { e.preventDefault(); void handleSend(); }}
-        className="mt-2 flex items-end gap-2 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5"
+        className="mt-2 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5"
       >
-        <textarea
-          rows={2}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void handleSend(); } }}
-          placeholder="Спросите по документам архива (Enter — отправить)..."
-          className="max-h-[140px] flex-1 resize-none bg-transparent px-1.5 py-1 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-        />
-        {streaming ? (
-          <button
-            type="button"
-            onClick={handleStop}
-            aria-label="Остановить генерацию"
-            title="Остановить генерацию"
-            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] hover:opacity-85"
-          >
-            <Square width={12} height={12} strokeWidth={2} fill="currentColor" />
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!prompt.trim()}
-            aria-label="Отправить вопрос по архиву"
-            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] disabled:opacity-40"
-          >
-            <ArrowUp width={16} height={16} strokeWidth={1.75} />
-          </button>
+        {quotedText && (
+          <div className="mb-2 flex items-start justify-between gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5">
+            <div className="flex min-w-0 items-start gap-1.5">
+              <Reply width={12} height={12} strokeWidth={1.6} className="mt-0.5 shrink-0 text-[var(--text-muted)]" />
+              <div className="line-clamp-2 min-w-0 text-[12px] leading-[1.45] font-normal text-[var(--text-secondary)]">
+                «{quotedText}»
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setQuotedText(null)}
+              aria-label="Убрать цитату"
+              className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <Xmark width={12} height={12} strokeWidth={1.6} />
+            </button>
+          </div>
         )}
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={inputRef}
+            rows={2}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void handleSend(); } }}
+            placeholder={quotedText ? "Задайте вопрос по выделенному фрагменту..." : "Спросите по документам архива (Enter — отправить)..."}
+            className="max-h-[140px] flex-1 resize-none bg-transparent px-1.5 py-1 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+          />
+          {streaming ? (
+            <button
+              type="button"
+              onClick={handleStop}
+              aria-label="Остановить генерацию"
+              title="Остановить генерацию"
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] bg-[var(--btn-primary-bg)] px-3 text-[12px] font-medium text-[var(--btn-primary-fg)] hover:opacity-85"
+            >
+              <Square width={10} height={10} strokeWidth={2} fill="currentColor" />
+              <span>Стоп</span>
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!prompt.trim()}
+              aria-label="Отправить вопрос по архиву"
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[6px] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] disabled:opacity-40"
+            >
+              <ArrowUp width={16} height={16} strokeWidth={1.75} />
+            </button>
+          )}
+        </div>
       </form>
     </div>
   );

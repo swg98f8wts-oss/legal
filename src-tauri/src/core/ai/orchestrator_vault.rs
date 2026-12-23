@@ -150,6 +150,9 @@ where
         messages.push(CanonicalMessage { role: CanonicalRole::Assistant, parts: resp.parts });
         let mut tool_parts = Vec::with_capacity(calls.len());
         for (call_id, name, args, _) in calls {
+            if is_cancelled(&cancel_rx) {
+                return Err(AppError::Cancelled("Генерация остановлена пользователем".into()));
+            }
             let (out_json, summary, ok) = execute_vault_tool(db, vault_id, file_ids, &name, &args, &mut refs);
             let item = ToolTraceItem { name: name.clone(), args, summary, ok };
             emit(StreamEventPayload::ToolCall { thread_id: stream_tid.clone(), request_id: request_id.clone(), tool: item.clone() });

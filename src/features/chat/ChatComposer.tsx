@@ -1,5 +1,5 @@
-import type { KeyboardEvent } from "react";
-import { ArrowUp, Atom, Attachment, Microphone, MicrophoneMute, Square, Upload } from "iconoir-react";
+import type { KeyboardEvent, RefObject } from "react";
+import { ArrowUp, Atom, Attachment, Microphone, MicrophoneMute, Reply, Square, Upload, Xmark } from "iconoir-react";
 import type { ClientRecord } from "@/types/legal";
 import { ChatAttachments, type ChatAttachmentItem } from "./ChatAttachments";
 import { ChatSourcesPopover } from "./ChatSourcesPopover";
@@ -27,6 +27,9 @@ interface ChatComposerProps {
   onRemoveFile: (fileId: string) => void;
   onRetryFile?: (fileId: string) => void;
   attachError?: string | null;
+  quotedText?: string | null;
+  onClearQuote?: () => void;
+  textareaRef?: RefObject<HTMLTextAreaElement | null>;
   sources: ChatSourcesState;
   onToggleSource: (key: keyof ChatSourcesState) => void;
   deepResearch: boolean;
@@ -37,8 +40,8 @@ export function ChatComposer(props: ChatComposerProps) {
   const {
     value, onChange, onSubmit, onStop, disabled = false, isDragging = false,
     clients, selectedClientId, onSelectClient, attachments, onAttachFile,
-    onRemoveFile, onRetryFile, attachError, sources, onToggleSource,
-    deepResearch, onToggleDeepResearch,
+    onRemoveFile, onRetryFile, attachError, quotedText, onClearQuote, textareaRef,
+    sources, onToggleSource, deepResearch, onToggleDeepResearch,
   } = props;
 
   const voice = useVoiceInput((chunk) => {
@@ -71,6 +74,27 @@ export function ChatComposer(props: ChatComposerProps) {
 
       <ChatAttachments items={attachments} onRemove={onRemoveFile} onRetry={onRetryFile} />
 
+      {quotedText && (
+        <div className="mx-3 mt-2.5 flex items-start justify-between gap-2 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2">
+          <div className="flex min-w-0 items-start gap-2">
+            <Reply width={13} height={13} strokeWidth={1.6} className="mt-0.5 shrink-0 text-[var(--text-muted)]" />
+            <div data-quote-preview="" className="line-clamp-2 min-w-0 text-[12px] leading-[1.45] font-normal text-[var(--text-secondary)]">
+              «{quotedText}»
+            </div>
+          </div>
+          {onClearQuote && (
+            <button
+              type="button"
+              onClick={onClearQuote}
+              aria-label="Убрать цитату"
+              className="inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <Xmark width={12} height={12} strokeWidth={1.6} />
+            </button>
+          )}
+        </div>
+      )}
+
       {attachError && (
         <div role="alert" className="px-4 pt-2.5 text-[12px] font-normal text-[var(--status-danger)]">
           {attachError}
@@ -78,12 +102,13 @@ export function ChatComposer(props: ChatComposerProps) {
       )}
 
       <textarea
+        ref={textareaRef}
         rows={2}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="Задайте правовой вопрос или перетащите документы..."
+        placeholder={quotedText ? "Задайте правовой вопрос по выделенному фрагменту..." : "Задайте правовой вопрос или перетащите документы..."}
         className="w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[15px] leading-[1.5] font-normal text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
       />
 
@@ -157,9 +182,10 @@ export function ChatComposer(props: ChatComposerProps) {
               aria-label="Остановить генерацию"
               title="Остановить генерацию"
               onClick={onStop}
-              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] transition-opacity hover:opacity-85"
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-3 text-[12px] font-medium text-[var(--btn-primary-fg)] transition-opacity hover:opacity-85"
             >
-              <Square width={12} height={12} strokeWidth={2} fill="currentColor" />
+              <Square width={10} height={10} strokeWidth={2} fill="currentColor" />
+              <span>Стоп</span>
             </button>
           ) : (
             <button

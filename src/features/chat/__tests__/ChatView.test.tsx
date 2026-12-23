@@ -35,6 +35,7 @@ vi.mock("@/lib/ipc", () => ({
 
 import { ConfirmDialogHost } from "@/components/ui/ConfirmDialogHost";
 import { ChatView } from "@/features/chat/ChatView";
+import { ReasoningTrace } from "@/features/chat/ReasoningTrace";
 import { useAppStore } from "@/store/useAppStore";
 
 describe("ChatView (AI Assistant Home)", () => {
@@ -229,5 +230,115 @@ describe("ChatView (AI Assistant Home)", () => {
     expect(useAppStore.getState().vaultPeek).toMatchObject({ fileId: "f1", chunkId: "c1" });
     expect(document.querySelectorAll("table").length).toBe(1);
     expect(screen.getByText("100 000 ₽")).toBeTruthy();
+  });
+
+  it("allows collapsing and re-expanding ReasoningTrace while AI is still streaming", () => {
+    render(
+      <ReasoningTrace
+        isStreaming
+        reasoningText="Анализирую положения ст. 395 ГК РФ и Пленума ВС РФ № 7"
+        tools={[{ name: "get_article", args: {}, summary: "ст. 395 ГК РФ", ok: true }]}
+      />,
+    );
+
+    const toggle = screen.getByRole("button", { name: /Рассуждаю/i });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(/Анализирую положения ст\. 395/)).toBeTruthy();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(/Анализирую положения ст\. 395/)).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText(/Анализирую положения ст\. 395/)).toBeTruthy();
+  });
+
+  it("lets user select text in an assistant answer and ask a follow-up question about it", async () => {
+    mocks.sendChatMessage
+      .mockResolvedValueOnce({
+        thread_id: "t-q",
+        user_message_id: "u-1",
+        assistant_message_id: "a-1",
+        content: "Проценты начисляются по ключевой ставке Банка России за каждый день просрочки.",
+        tool_calls: [],
+        linked_doc_id: null,
+        rollback_version_id: null,
+      })
+      .mockResolvedValueOnce({
+        thread_id: "t-q",
+        user_message_id: "u-2",
+        assistant_message_id: "a-2",
+        content: "Формула расчёта процентов приведена ниже.",
+        tool_calls: [],
+        linked_doc_id: null,
+        rollback_version_id: null,
+      });
+
+    render(<ChatView />);
+    const textarea = await screen.findByPlaceholderText(/Задайте правовой вопрос/i);
+    fireEvent.change(textarea, { target: { value: "Как считаются проценты?" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    const answerText = await screen.findByText(/ключевой ставке Банка России/);
+    const rangeMock = {
+      commonAncestorContainer: answerText,
+      getBoundingClientRect: () => ({ top: 120, left: 200, width: 140, height: 18, right: 340, bottom: 138 }),
+    };
+    const removeAllRanges = vi.fn();
+    const selSpy = vi.spyOn(window, "getSelection").mockReturnValue({
+      isCollapsed: false,
+      rangeCount: 1,
+      toString: () => "ключевой ставке Банка России",
+      getRangeAt: () => rangeMock,
+      removeAllRanges,
+    } as unknown as Selection);
+
+    fireEvent.mouseUp(answerText);
+    const askBtn = await screen.findByRole("button", { name: /Спросить по выделенному/i });
+    fireEvent.click(askBtn);
+    selSpy.mockRestore();
+
+    expect(await screen.findByText(/ключевой ставке Банка России/, { selector: "[data-quote-preview]" })).toBeTruthy();
+
+    const followInput = screen.getByPlaceholderText(/Задайте правовой вопрос/i);
+    fireEvent.change(followInput, { target: { value: "Какая ставка действует сейчас?" } });
+    fireEvent.keyDown(followInput, { key: "Enter", shiftKey: false });
+
+    await waitFor(() => expect(mocks.sendChatMessage).toHaveBeenCalledTimes(2));
+    const sentPrompt = mocks.sendChatMessage.mock.calls[1][0].prompt as string;
+    expect(sentPrompt).toContain("ключевой ставке Банка России");
+    expect(sentPrompt).toContain("Какая ставка действует сейчас?");
+    expect(document.querySelector("[data-quote-preview]")).toBeNull();
+  });
+
+  it("stops an in-flight chat request and restores the draft prompt on cancel", async () => {
+    let rejectPending!: (err: unknown) => void;
+    mocks.sendChatMessage.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectPending = reject;
+        }),
+    );
+
+    render(<ChatView />);
+    const textarea = (await screen.findByPlaceholderText(/Задайте правовой вопрос/i)) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "Подготовь правовой анализ договора" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    const stopBtn = await screen.findByRole("button", { name: "Остановить генерацию" });
+    expect(stopBtn.textContent).toContain("Стоп");
+    fireEvent.click(stopBtn);
+
+    await waitFor(() => expect(mocks.cancelChatStream).toHaveBeenCalledTimes(1));
+    const sentReqId = mocks.sendChatMessage.mock.calls[0][0].context.request_id as string;
+    expect(mocks.cancelChatStream).toHaveBeenCalledWith(sentReqId);
+
+    rejectPending({ kind: "Cancelled", message: "Генерация остановлена пользователем" });
+
+    await waitFor(() => {
+      const restored = screen.getByPlaceholderText(/Задайте правовой вопрос/i) as HTMLTextAreaElement;
+      expect(restored.value).toBe("Подготовь правовой анализ договора");
+    });
   });
 });

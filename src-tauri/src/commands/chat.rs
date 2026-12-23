@@ -88,12 +88,16 @@ pub async fn send_chat_message(
         )
         .await
     } else {
-        let turn = run_local_agent_async(
-            &state.db,
-            request.thread_id.as_deref(),
-            prompt,
-            &ctx,
-            &settings.ai.web_search,
+        let (_guard, mut cancel_rx) = state.cancel.register(&req_id);
+        let turn = crate::core::ai::providers::http::run_or_cancel(
+            run_local_agent_async(
+                &state.db,
+                request.thread_id.as_deref(),
+                prompt,
+                &ctx,
+                &settings.ai.web_search,
+            ),
+            &mut cancel_rx,
         )
         .await?;
         for tc in &turn.tool_calls {

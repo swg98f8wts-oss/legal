@@ -230,3 +230,25 @@ async fn test_local_agent_partial_toggles_respect_disabled_codes() {
         turn.tool_calls
     );
 }
+
+#[tokio::test]
+async fn test_run_or_cancel_aborts_slow_future_via_registry() {
+    let reg = CancellationRegistry::new();
+    let (_guard, mut rx) = reg.register("req-local-stop");
+    let reg_bg = reg.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        reg_bg.cancel("req-local-stop");
+    });
+
+    let err = crate::core::ai::providers::http::run_or_cancel(
+        async {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            Ok::<_, AppError>("done")
+        },
+        &mut rx,
+    )
+    .await
+    .expect_err("must cancel");
+    assert!(matches!(err, AppError::Cancelled(_)));
+}

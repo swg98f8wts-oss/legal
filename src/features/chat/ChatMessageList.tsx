@@ -5,6 +5,20 @@ import type { ClientRecord, LawPeekRef, ToolTraceItem, VaultPeekRef } from "@/ty
 import { CitationText } from "./CitationText";
 import { GeneratedDocCard } from "./GeneratedDocCard";
 import { ReasoningTrace } from "./ReasoningTrace";
+import { SelectionAskPopover } from "./SelectionAskPopover";
+
+function splitUserQuote(content: string): { quote: string | null; body: string } {
+  const lines = content.split("\n");
+  const quoteLines: string[] = [];
+  let idx = 0;
+  while (idx < lines.length && lines[idx].startsWith("> ")) {
+    quoteLines.push(lines[idx].slice(2));
+    idx += 1;
+  }
+  if (quoteLines.length === 0) return { quote: null, body: content };
+  while (idx < lines.length && lines[idx].trim() === "") idx += 1;
+  return { quote: quoteLines.join("\n").trim(), body: lines.slice(idx).join("\n") };
+}
 
 export interface ChatUiMessage {
   id: string;
@@ -27,6 +41,7 @@ interface ChatMessageListProps {
   onOpenCitation: (ref: LawPeekRef) => void;
   onOpenVaultSource?: (ref: VaultPeekRef) => void;
   onOpenDocument: (docId: string) => void;
+  onAskSelection?: (selectedText: string) => void;
   onRegenerate?: () => void;
 }
 
@@ -40,6 +55,7 @@ export function ChatMessageList({
   onOpenCitation,
   onOpenVaultSource,
   onOpenDocument,
+  onAskSelection,
   onRegenerate,
 }: ChatMessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -77,13 +93,22 @@ export function ChatMessageList({
 
   return (
     <div ref={scrollRef} onScroll={handleScroll} className="relative min-h-0 flex-1 overflow-y-auto">
+      {onAskSelection && (
+        <SelectionAskPopover containerRef={scrollRef} onAskSelection={onAskSelection} />
+      )}
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6 px-6 pt-6 pb-8">
         {messages.map((msg) => {
           if (msg.role === "user") {
+            const { quote, body } = splitUserQuote(msg.content);
             return (
               <div key={msg.id} className="anim-page-enter flex justify-end">
                 <article className="max-w-[82%] rounded-[18px] rounded-br-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-2.5 text-[15px] leading-[1.55] font-normal whitespace-pre-wrap text-[var(--text-primary)]">
-                  {msg.content}
+                  {quote && (
+                    <blockquote className="mb-2 border-l-2 border-[var(--text-muted)] pl-2.5 text-[13px] leading-[1.45] text-[var(--text-secondary)]">
+                      {quote}
+                    </blockquote>
+                  )}
+                  <span>{body}</span>
                 </article>
               </div>
             );
@@ -93,7 +118,7 @@ export function ChatMessageList({
           return (
             <article key={msg.id} className="anim-page-enter group flex flex-col items-start">
               <ReasoningTrace tools={msg.tool_calls} reasoningText={msg.reasoning} durationSec={msg.durationSec} />
-              <div className="w-full">
+              <div data-assistant-answer="true" className="w-full">
                 <CitationText text={msg.content} onOpenCitation={onOpenCitation} onOpenVaultSource={onOpenVaultSource} />
               </div>
               {msg.linked_doc_id && (

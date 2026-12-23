@@ -58,6 +58,7 @@ export function useChatSession() {
   const [attachError, setAttachError] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
   const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const [quotedText, setQuotedText] = useState<string | null>(null);
   const [sources, setSources] = useState<ChatSourcesState>(loadSavedSources);
   const [deepResearch, setDeepResearch] = useState(false);
   const [isSending, setIsSending] = useState(false);
@@ -165,9 +166,13 @@ export function useChatSession() {
     }
   }
 
-  async function sendPromptText(rawText: string, isRetry = false) {
+  async function sendPromptText(rawText: string, isRetry = false, activeQuote?: string | null) {
     const trimmed = rawText.trim();
     if (!trimmed || isSending) return;
+    const cleanQuote = activeQuote?.trim() || null;
+    const fullPrompt = cleanQuote
+      ? `${cleanQuote.split("\n").map((l) => `> ${l}`).join("\n")}\n\n${trimmed}`
+      : trimmed;
     const gen = ++requestGenRef.current;
     const reqId = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     sendingRef.current = true;
@@ -176,16 +181,16 @@ export function useChatSession() {
     const readyFileIds = attachments.filter((a) => a.status === "ready").map((a) => a.id);
     sendStartedAtRef.current = Date.now();
     reasoningBufRef.current = "";
-    setPrompt(""); setChatError(null); setLastFailedPrompt(null); setIsSending(true); setStreamingText(""); setStreamingReasoning(""); setStreamingTools([]);
+    setPrompt(""); setQuotedText(null); setChatError(null); setLastFailedPrompt(null); setIsSending(true); setStreamingText(""); setStreamingReasoning(""); setStreamingTools([]);
 
     const tempId = `local-${Date.now()}`;
     if (!isRetry) {
-      setMessages((prev) => [...prev, { id: tempId, role: "user", content: trimmed, tool_calls: [], linked_doc_id: null }]);
+      setMessages((prev) => [...prev, { id: tempId, role: "user", content: fullPrompt, tool_calls: [], linked_doc_id: null }]);
     }
     try {
       const turn = await ipc.sendChatMessage({
         thread_id: activeThreadId,
-        prompt: trimmed,
+        prompt: fullPrompt,
         context: {
           client_id: selectedClientId,
           attached_file_ids: sources.files ? readyFileIds : [],
@@ -219,9 +224,10 @@ export function useChatSession() {
         toast("Генерация остановлена");
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
         setPrompt(trimmed);
+        if (cleanQuote) setQuotedText(cleanQuote);
       } else {
         setChatError(text);
-        setLastFailedPrompt(trimmed);
+        setLastFailedPrompt(fullPrompt);
       }
     } finally {
       if (requestGenRef.current === gen) resetStreaming();
@@ -245,7 +251,7 @@ export function useChatSession() {
 
   function handleNewChat() {
     handleStop();
-    requestGenRef.current += 1; resetStreaming(); openThread(null); setMessages([]); setAttachments([]); setAttachError(null); setChatError(null); setLastFailedPrompt(null);
+    requestGenRef.current += 1; resetStreaming(); openThread(null); setMessages([]); setAttachments([]); setQuotedText(null); setAttachError(null); setChatError(null); setLastFailedPrompt(null);
   }
 
   async function handleDeleteCurrentThread() {
@@ -260,10 +266,11 @@ export function useChatSession() {
     activeThreadId, prompt, setPrompt, messages, clients, selectedClientId, setSelectedClientId,
     attachments, removeFile: (id: string) => setAttachments((p) => p.filter((f) => f.id !== id)),
     retryFile: (id: string) => { const item = attachments.find((a) => a.id === id); if (item?.path) void attachSinglePath(item.path, id); },
-    attachPaths, attachError, chatError, sources, toggleSource,
+    attachPaths, attachError, chatError, quotedText, setQuotedText, clearQuote: () => setQuotedText(null),
+    sources, toggleSource,
     deepResearch, setDeepResearch, toggleDeepResearch: () => setDeepResearch((v) => !v),
     isSending, streamingText, streamingReasoning, streamingTools, handleAttachFile,
-    handleSend: () => sendPromptText(prompt),
+    handleSend: () => sendPromptText(prompt, false, quotedText),
     handleStop,
     handleRetryFailed: () => { if (lastFailedPrompt) void sendPromptText(lastFailedPrompt, true); },
     handleRegenerate: () => { const lastUser = [...messages].reverse().find((m) => m.role === "user"); if (lastUser) void sendPromptText(lastUser.content); },

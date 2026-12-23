@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Plus, Refresh, Trash, WarningTriangle } from "iconoir-react";
 import { Button } from "@/components/ui/Button";
 import { useAppStore } from "@/store/useAppStore";
@@ -15,7 +15,13 @@ export function ChatView() {
   const pendingChatPrompt = useAppStore((s) => s.pendingChatPrompt);
   const consumePendingChatPrompt = useAppStore((s) => s.consumePendingChatPrompt);
   const session = useChatSession();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { isDragging, setIsDragging } = useChatDrop((paths) => void session.attachPaths(paths));
+
+  function handleAskSelection(selectedText: string) {
+    session.setQuotedText(selectedText);
+    window.requestAnimationFrame(() => textareaRef.current?.focus());
+  }
 
   useEffect(() => {
     if (!pendingChatPrompt) return;
@@ -39,6 +45,9 @@ export function ChatView() {
       onRemoveFile={session.removeFile}
       onRetryFile={session.retryFile}
       attachError={session.attachError}
+      quotedText={session.quotedText}
+      onClearQuote={session.clearQuote}
+      textareaRef={textareaRef}
       sources={session.sources}
       onToggleSource={session.toggleSource}
       deepResearch={session.deepResearch}
@@ -98,6 +107,7 @@ export function ChatView() {
         onOpenCitation={openLawPeek}
         onOpenVaultSource={openVaultPeek}
         onOpenDocument={openDocument}
+        onAskSelection={handleAskSelection}
         onRegenerate={session.handleRegenerate}
       />
 
