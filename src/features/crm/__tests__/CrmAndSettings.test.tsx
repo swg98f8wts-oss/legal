@@ -116,7 +116,7 @@ describe("Client CRM & Settings", () => {
     fireEvent.click(screen.getByLabelText("Уменьшить анимации"));
     expect(useThemeStore.getState().reducedMotion).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "OpenAI-совместимый API" }));
+    fireEvent.change(screen.getByLabelText("Провайдер ИИ"), { target: { value: "openai" } });
     fireEvent.change(screen.getByLabelText("Base URL ИИ"), { target: { value: "https://llm.local/v1" } });
     fireEvent.change(screen.getByLabelText("API-ключ ИИ"), { target: { value: "sk-test-123" } });
     fireEvent.change(screen.getByLabelText("Модель"), { target: { value: "gpt-4o" } });

@@ -55,6 +55,7 @@ export const vaultIpc = {
     thread_id?: string | null;
     file_ids: string[];
     prompt: string;
+    request_id?: string | null;
   }) => invokeCommand<AssistantTurn>("send_vault_chat_message", { request }),
   listVaultAnalyses: (vaultId: string) =>
     invokeCommand<VaultAnalysisRecord[]>("list_vault_analyses", { vaultId }, () => []),

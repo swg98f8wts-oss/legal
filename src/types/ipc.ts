@@ -20,6 +20,7 @@ export interface ChatMessageRecord {
   thread_id: string;
   role: string;
   content: string;
+  reasoning?: string;
   tool_calls: ToolTraceItem[];
   linked_doc_id: string | null;
   created_at: string;
@@ -32,7 +33,12 @@ export interface ChatContext {
   deep_research?: boolean;
   document_text?: string | null;
   selected_text?: string | null;
+  use_codes?: boolean;
+  use_practice?: boolean;
+  use_files?: boolean;
+  use_web?: boolean;
   allow_web_search?: boolean;
+  request_id?: string | null;
 }
 
 export interface SendChatRequest {
@@ -53,6 +59,7 @@ export interface AssistantTurn {
   user_message_id: string;
   assistant_message_id: string;
   content: string;
+  reasoning?: string;
   tool_calls: ToolTraceItem[];
   linked_doc_id: string | null;
   rollback_version_id: string | null;
@@ -60,10 +67,11 @@ export interface AssistantTurn {
 }
 
 export type StreamEventPayload =
-  | { kind: "delta"; thread_id: string; delta: string }
-  | { kind: "reasoning"; thread_id: string; delta: string }
-  | { kind: "tool_call"; thread_id: string; tool: ToolTraceItem }
-  | { kind: "done"; turn: AssistantTurn };
+  | { kind: "delta"; thread_id: string; request_id?: string | null; delta: string }
+  | { kind: "reset_delta"; thread_id: string; request_id?: string | null }
+  | { kind: "reasoning"; thread_id: string; request_id?: string | null; delta: string }
+  | { kind: "tool_call"; thread_id: string; request_id?: string | null; tool: ToolTraceItem }
+  | { kind: "done"; request_id?: string | null; turn: AssistantTurn };
 
 export type GlobalSearchEntity =
   | "article"
@@ -80,11 +88,49 @@ export interface GlobalSearchHit {
   extra: string | null;
 }
 
-export interface AiConfig {
-  mode: "local_demo" | "openai" | string;
+export type ProviderKind =
+  | "local_demo"
+  | "openai_compat"
+  | "anthropic"
+  | "gemini"
+  | "gigachat";
+
+export type WebSearchProvider = "builtin" | "tavily" | "serper" | "brave" | "yandex";
+
+export interface WebSearchConfig {
+  mode: WebSearchProvider;
+  api_key: string;
+  yandex_folder_id: string;
+  fallback_to_builtin: boolean;
+}
+
+export interface SavedProviderProfile {
   base_url: string;
   api_key: string;
   model: string;
+  gigachat_scope?: string;
+  gigachat_oauth_url?: string;
+  allow_insecure_tls?: boolean;
+}
+
+export interface AiConfig {
+  mode: "local_demo" | "openai" | string;
+  provider?: ProviderKind | null;
+  base_url: string;
+  api_key: string;
+  model: string;
+  gigachat_scope?: string;
+  gigachat_oauth_url?: string;
+  allow_insecure_tls?: boolean;
+  web_search?: WebSearchConfig;
+  saved_profiles?: Record<string, SavedProviderProfile>;
+}
+
+export interface WebSearchTestResult {
+  query?: string;
+  provider_used?: string;
+  items?: Array<{ title: string; url: string; snippet: string; source?: string }>;
+  warnings?: string[];
 }
 
 export interface LawyerProfile {

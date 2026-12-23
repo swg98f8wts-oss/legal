@@ -9,7 +9,7 @@ import type {
   PenaltyResult, PracticeCase, PracticeQuery, PravoPublicationRecord,
   SaveDocumentInput, SendChatRequest, StateDutyRequest, StateDutyResult,
   StreamEventPayload, SyncReport, TemplateRecord, TipTapDocJson,
-  UpsertClientInput, UpsertTemplateInput,
+  UpsertClientInput, UpsertTemplateInput, WebSearchConfig, WebSearchTestResult,
 } from "@/types/legal";
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -17,7 +17,18 @@ const DEFAULT_SETTINGS: AppSettings = {
   reduced_motion: false,
   ui_scale: 1.1,
   editor_paper_dark: false,
-  ai: { mode: "local_demo", base_url: "https://api.openai.com/v1", api_key: "", model: "gpt-4o-mini" },
+  ai: {
+    mode: "local_demo",
+    provider: "local_demo",
+    base_url: "https://api.openai.com/v1",
+    api_key: "",
+    model: "gpt-4o-mini",
+    gigachat_scope: "GIGACHAT_API_PERS",
+    gigachat_oauth_url: "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
+    allow_insecure_tls: false,
+    web_search: { mode: "builtin", api_key: "", yandex_folder_id: "", fallback_to_builtin: true },
+    saved_profiles: {},
+  },
   lawyer: { full_name: "", status: "", firm_name: "", phone: "", email: "", address: "" },
   practice_provider: { mode: "local_sqlite", base_url: "", bearer_token: "" },
 };
@@ -112,6 +123,8 @@ export const ipc = {
     invokeCommand<ChatMessageRecord[]>("get_chat_messages", { threadId }, () => []),
   deleteChatThread: (threadId: string) =>
     invokeCommand<void>("delete_chat_thread", { threadId }),
+  cancelChatStream: (requestId: string) =>
+    invokeCommand<boolean>("cancel_chat_stream", { requestId }, () => false),
   sendChatMessage: (request: SendChatRequest) =>
     invokeCommand<AssistantTurn>("send_chat_message", { request }),
   globalSearch: (query: string, limit?: number | null) =>
@@ -126,6 +139,8 @@ export const ipc = {
     invokeCommand<AppSettings>("save_settings", { settings }),
   testAiConnection: (config: AiConfig) =>
     invokeCommand<string>("test_ai_connection", { config }),
+  testWebSearch: (config: WebSearchConfig, query?: string | null) =>
+    invokeCommand<WebSearchTestResult>("test_web_search", { config, query: query ?? null }),
   listSystemFonts: () =>
     invokeCommand<string[]>("list_system_fonts", {}, () => [
       "Times New Roman", "Arial", "Calibri", "Cambria", "Georgia", "PT Serif", "Golos Text", "Courier New",
