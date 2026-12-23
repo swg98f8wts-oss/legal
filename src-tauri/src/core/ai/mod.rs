@@ -6,11 +6,14 @@ pub mod local_agent;
 pub mod local_deep;
 pub mod local_review;
 pub mod openai_sse;
+pub mod providers;
 pub mod sse_parser;
 pub mod types;
 
 #[cfg(test)]
 mod tests_config;
+#[cfg(test)]
+mod tests_providers;
 
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
