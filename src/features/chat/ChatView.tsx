@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Plus, Trash } from "iconoir-react";
+import { Plus, Refresh, Trash, WarningTriangle } from "iconoir-react";
 import { Button } from "@/components/ui/Button";
 import { useAppStore } from "@/store/useAppStore";
 import { ChatComposer } from "./ChatComposer";
@@ -11,6 +11,7 @@ import { useChatSession } from "./useChatSession";
 export function ChatView() {
   const openDocument = useAppStore((s) => s.openDocument);
   const openLawPeek = useAppStore((s) => s.openLawPeek);
+  const openVaultPeek = useAppStore((s) => s.openVaultPeek);
   const pendingChatPrompt = useAppStore((s) => s.pendingChatPrompt);
   const consumePendingChatPrompt = useAppStore((s) => s.consumePendingChatPrompt);
   const session = useChatSession();
@@ -27,6 +28,7 @@ export function ChatView() {
       value={session.prompt}
       onChange={session.setPrompt}
       onSubmit={() => void session.handleSend()}
+      onStop={session.handleStop}
       disabled={session.isSending}
       isDragging={isDragging}
       clients={session.clients}
@@ -36,7 +38,7 @@ export function ChatView() {
       onAttachFile={() => void session.handleAttachFile()}
       onRemoveFile={session.removeFile}
       onRetryFile={session.retryFile}
-      attachError={session.errorText}
+      attachError={session.attachError}
       sources={session.sources}
       onToggleSource={session.toggleSource}
       deepResearch={session.deepResearch}
@@ -94,12 +96,35 @@ export function ChatView() {
         streamingTools={session.streamingTools}
         isSending={session.isSending}
         onOpenCitation={openLawPeek}
+        onOpenVaultSource={openVaultPeek}
         onOpenDocument={openDocument}
         onRegenerate={session.handleRegenerate}
       />
 
       <div className="shrink-0 bg-[var(--bg-canvas)] px-6 pt-2 pb-5">
-        <div className="mx-auto w-full max-w-[760px]">{composer}</div>
+        <div className="mx-auto w-full max-w-[760px]">
+          {session.chatError && (
+            <div
+              role="alert"
+              className="mb-2.5 flex items-center justify-between gap-3 rounded-[8px] border border-[var(--status-danger)]/35 bg-[var(--bg-surface)] px-3.5 py-2 text-[13px] text-[var(--status-danger)]"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <WarningTriangle width={15} height={15} strokeWidth={1.5} className="shrink-0" />
+                <span className="min-w-0 break-words">{session.chatError}</span>
+              </span>
+              <button
+                type="button"
+                onClick={session.handleRetryFailed}
+                aria-label="Повторить запрос"
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 text-[12px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+              >
+                <Refresh width={12} height={12} strokeWidth={1.5} />
+                <span>Повторить</span>
+              </button>
+            </div>
+          )}
+          {composer}
+        </div>
       </div>
     </div>
   );

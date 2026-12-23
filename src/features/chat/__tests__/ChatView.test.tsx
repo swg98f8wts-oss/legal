@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   sendChatMessage: vi.fn(),
+  cancelChatStream: vi.fn(),
   getChatMessages: vi.fn(),
   listChatThreads: vi.fn(),
   deleteChatThread: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: mocks.dialogOpen }));
 vi.mock("@/lib/ipc", () => ({
   ipc: {
     sendChatMessage: mocks.sendChatMessage,
+    cancelChatStream: mocks.cancelChatStream,
     getChatMessages: mocks.getChatMessages,
     listChatThreads: mocks.listChatThreads,
     deleteChatThread: mocks.deleteChatThread,
@@ -38,6 +40,8 @@ import { useAppStore } from "@/store/useAppStore";
 describe("ChatView (AI Assistant Home)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
+    mocks.cancelChatStream.mockResolvedValue(true);
     mocks.listClients.mockResolvedValue([
       { id: "c-1", kind: "org", name: "ООО «Вектор»", short_name: "ООО «Вектор»", inn: "7701234567", ogrn: "", kpp: "", address: "", phone: "", email: "", contact_person: "", matter_summary: "", created_at: "", updated_at: "" },
     ]);
@@ -151,5 +155,79 @@ describe("ChatView (AI Assistant Home)", () => {
     fireEvent.click(confirmBtns[confirmBtns.length - 1]);
     await waitFor(() => expect(mocks.deleteChatThread).toHaveBeenCalledWith("t-del"));
     expect(useAppStore.getState().activeThreadId).toBeNull();
+  });
+
+  it("propagates all 4 source toggles to sendChatMessage and persists them across remounts", async () => {
+    mocks.sendChatMessage.mockResolvedValue({
+      thread_id: "t-src", user_message_id: "u-1", assistant_message_id: "a-1",
+      content: "Готово.", tool_calls: [], linked_doc_id: null, rollback_version_id: null,
+    });
+
+    const { unmount } = render(<ChatView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Источники и доверитель" }));
+    fireEvent.click(screen.getByRole("button", { name: "Кодексы РФ" }));
+    fireEvent.click(screen.getByRole("button", { name: "Интернет" }));
+
+    const textarea = screen.getByPlaceholderText(/Задайте правовой вопрос/i);
+    fireEvent.change(textarea, { target: { value: "Проверь источники" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+    await waitFor(() => expect(mocks.sendChatMessage).toHaveBeenCalledTimes(1));
+    expect(mocks.sendChatMessage.mock.calls[0][0].context).toMatchObject({
+      use_codes: false,
+      use_practice: true,
+      use_files: true,
+      use_web: false,
+    });
+
+    unmount();
+    render(<ChatView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Источники и доверитель" }));
+    expect(screen.getByRole("button", { name: "Кодексы РФ" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Интернет" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByRole("button", { name: "Судебная практика" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("invokes cancelChatStream with matching request_id when clicking Stop mid-generation", async () => {
+    let resolveTurn!: (v: unknown) => void;
+    mocks.sendChatMessage.mockImplementation(() => new Promise((r) => { resolveTurn = r; }));
+
+    render(<ChatView />);
+    const textarea = await screen.findByPlaceholderText(/Задайте правовой вопрос/i);
+    fireEvent.change(textarea, { target: { value: "Долгий анализ" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    const stopBtn = await screen.findByRole("button", { name: "Остановить генерацию" });
+    const reqId = mocks.sendChatMessage.mock.calls[0][0].context.request_id;
+    expect(typeof reqId).toBe("string");
+
+    fireEvent.click(stopBtn);
+    await waitFor(() => expect(mocks.cancelChatStream).toHaveBeenCalledWith(reqId));
+    resolveTurn({
+      thread_id: "t-stop", user_message_id: "u-1", assistant_message_id: "a-1",
+      content: "", tool_calls: [], linked_doc_id: null, rollback_version_id: null,
+    });
+  });
+
+  it("renders dedicated API error banner with Retry, opens VaultSourcePeek on [[vault:...]] pill, and renders Markdown tables", async () => {
+    mocks.sendChatMessage.mockRejectedValueOnce(new Error("Ошибка сети ИИ-провайдера"));
+    mocks.sendChatMessage.mockResolvedValueOnce({
+      thread_id: "t-md", user_message_id: "u-2", assistant_message_id: "a-2",
+      content: "| Норма | Сумма |\n| --- | --- |\n| ст. 395 ГК РФ | 100 000 ₽ |\n\nФакт из [[vault:f1:c1|Договор, стр. 2]].",
+      tool_calls: [], linked_doc_id: null, rollback_version_id: null,
+    });
+
+    render(<ChatView />);
+    const textarea = await screen.findByPlaceholderText(/Задайте правовой вопрос/i);
+    fireEvent.change(textarea, { target: { value: "Покажи таблицу" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: false });
+
+    expect(await screen.findByText(/Ошибка сети ИИ-провайдера/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Повторить запрос" }));
+
+    const vaultBtn = await screen.findByRole("button", { name: "Договор, стр. 2" });
+    fireEvent.click(vaultBtn);
+    expect(useAppStore.getState().vaultPeek).toMatchObject({ fileId: "f1", chunkId: "c1" });
+    expect(document.querySelectorAll("table").length).toBe(1);
+    expect(screen.getByText("100 000 ₽")).toBeTruthy();
   });
 });

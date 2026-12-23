@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from "react";
-import { ArrowUp, Atom, Attachment, Microphone, MicrophoneMute, Upload } from "iconoir-react";
+import { ArrowUp, Atom, Attachment, Microphone, MicrophoneMute, Square, Upload } from "iconoir-react";
 import type { ClientRecord } from "@/types/legal";
 import { ChatAttachments, type ChatAttachmentItem } from "./ChatAttachments";
 import { ChatSourcesPopover } from "./ChatSourcesPopover";
@@ -16,6 +16,7 @@ interface ChatComposerProps {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
+  onStop?: () => void;
   disabled?: boolean;
   isDragging?: boolean;
   clients: ClientRecord[];
@@ -34,7 +35,7 @@ interface ChatComposerProps {
 
 export function ChatComposer(props: ChatComposerProps) {
   const {
-    value, onChange, onSubmit, disabled = false, isDragging = false,
+    value, onChange, onSubmit, onStop, disabled = false, isDragging = false,
     clients, selectedClientId, onSelectClient, attachments, onAttachFile,
     onRemoveFile, onRetryFile, attachError, sources, onToggleSource,
     deepResearch, onToggleDeepResearch,
@@ -150,15 +151,27 @@ export function ChatComposer(props: ChatComposerProps) {
             )}
           </button>
 
-          <button
-            type="button"
-            aria-label="Отправить"
-            disabled={disabled || !value.trim()}
-            onClick={() => { voice.stop(); onSubmit(); }}
-            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-35"
-          >
-            <ArrowUp width={16} height={16} strokeWidth={1.75} />
-          </button>
+          {disabled && onStop ? (
+            <button
+              type="button"
+              aria-label="Остановить генерацию"
+              title="Остановить генерацию"
+              onClick={onStop}
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] transition-opacity hover:opacity-85"
+            >
+              <Square width={12} height={12} strokeWidth={2} fill="currentColor" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-label="Отправить"
+              disabled={disabled || !value.trim()}
+              onClick={() => { voice.stop(); onSubmit(); }}
+              className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-35"
+            >
+              <ArrowUp width={16} height={16} strokeWidth={1.75} />
+            </button>
+          )}
         </div>
       </div>
     </div>

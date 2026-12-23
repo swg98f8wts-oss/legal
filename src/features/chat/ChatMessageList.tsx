@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, Check, Copy, Refresh } from "iconoir-react";
 import { toast } from "@/store/useToastStore";
-import type { ClientRecord, LawPeekRef, ToolTraceItem } from "@/types/legal";
+import type { ClientRecord, LawPeekRef, ToolTraceItem, VaultPeekRef } from "@/types/legal";
 import { CitationText } from "./CitationText";
 import { GeneratedDocCard } from "./GeneratedDocCard";
 import { ReasoningTrace } from "./ReasoningTrace";
@@ -25,6 +25,7 @@ interface ChatMessageListProps {
   streamingTools: ToolTraceItem[];
   isSending: boolean;
   onOpenCitation: (ref: LawPeekRef) => void;
+  onOpenVaultSource?: (ref: VaultPeekRef) => void;
   onOpenDocument: (docId: string) => void;
   onRegenerate?: () => void;
 }
@@ -37,6 +38,7 @@ export function ChatMessageList({
   streamingTools,
   isSending,
   onOpenCitation,
+  onOpenVaultSource,
   onOpenDocument,
   onRegenerate,
 }: ChatMessageListProps) {
@@ -92,7 +94,7 @@ export function ChatMessageList({
             <article key={msg.id} className="anim-page-enter group flex flex-col items-start">
               <ReasoningTrace tools={msg.tool_calls} reasoningText={msg.reasoning} durationSec={msg.durationSec} />
               <div className="w-full">
-                <CitationText text={msg.content} onOpenCitation={onOpenCitation} />
+                <CitationText text={msg.content} onOpenCitation={onOpenCitation} onOpenVaultSource={onOpenVaultSource} />
               </div>
               {msg.linked_doc_id && (
                 <div className="w-full">
@@ -135,7 +137,7 @@ export function ChatMessageList({
             <ReasoningTrace tools={streamingTools} reasoningText={streamingReasoning} isStreaming />
             {streamingText && (
               <div className="w-full">
-                <CitationText text={streamingText} onOpenCitation={onOpenCitation} />
+                <CitationText text={streamingText} onOpenCitation={onOpenCitation} onOpenVaultSource={onOpenVaultSource} />
               </div>
             )}
           </article>

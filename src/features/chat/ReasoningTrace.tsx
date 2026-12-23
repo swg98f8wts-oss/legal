@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Book, Check, Globe, Journal, NavArrowDown, NavArrowRight, Page, Sparks } from "iconoir-react";
+import { Book, Check, Globe, Journal, NavArrowDown, NavArrowRight, Page, Sparks, Suitcase } from "iconoir-react";
 import type { ToolTraceItem } from "@/types/legal";
 
 interface ReasoningTraceProps {
@@ -14,6 +14,9 @@ const TOOL_LABELS: Record<string, string> = {
   get_article: "Чтение статьи",
   search_practice: "Подбор судебной практики",
   web_search: "Поиск в интернете",
+  fetch_webpage: "Чтение веб-страницы",
+  search_pravo_live: "Поиск на pravo.gov.ru",
+  search_vaults: "Поиск в ИИ-Архивах",
   check_citations: "Проверка ссылок",
   list_clients: "Поиск доверителя",
   get_client: "Карточка доверителя",
@@ -29,9 +32,10 @@ const TOOL_LABELS: Record<string, string> = {
 };
 
 function renderToolIcon(name: string) {
-  if (name === "web_search") return <Globe width={12} height={12} strokeWidth={1.6} />;
-  if (name === "search_laws" || name === "get_article") return <Book width={12} height={12} strokeWidth={1.6} />;
+  if (name === "web_search" || name === "fetch_webpage" || name === "search_pravo_live") return <Globe width={12} height={12} strokeWidth={1.6} />;
+  if (name === "search_laws" || name === "get_article" || name === "check_citations") return <Book width={12} height={12} strokeWidth={1.6} />;
   if (name === "search_practice") return <Journal width={12} height={12} strokeWidth={1.6} />;
+  if (name === "search_vaults") return <Suitcase width={12} height={12} strokeWidth={1.6} />;
   if (name === "create_document" || name === "update_document") return <Page width={12} height={12} strokeWidth={1.6} />;
   return <Check width={11} height={11} strokeWidth={1.8} />;
 }

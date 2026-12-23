@@ -127,43 +127,132 @@ function renderInline(
   return out;
 }
 
+function splitTableRow(line: string): string[] {
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+}
+
+function isTableSeparator(line: string): boolean {
+  const t = line.trim();
+  return /^\|?[\s:-]+(?:\|[\s:-]+)+\|?$/.test(t) && t.includes("-");
+}
+
 export function CitationText({ text, onOpenCitation, onOpenVaultSource }: CitationTextProps) {
   const lines = text.split("\n");
+  const blocks: ReactNode[] = [];
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i].trimEnd();
+    if (!line.trim()) {
+      blocks.push(<div key={`sp-${i}`} className="h-1" />);
+      continue;
+    }
+
+    if (line.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const headers = splitTableRow(line);
+      const rows: string[][] = [];
+      let j = i + 2;
+      while (j < lines.length && lines[j].trim().includes("|")) {
+        rows.push(splitTableRow(lines[j]));
+        j += 1;
+      }
+      blocks.push(
+        <div key={`tbl-${i}`} className="my-2 overflow-x-auto rounded-[6px] border border-[var(--border-hairline)]">
+          <table className="w-full border-collapse text-left text-[13px]">
+            <thead>
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                {headers.map((h, hi) => (
+                  <th key={`th-${hi}`} className="px-3 py-2 font-medium text-[var(--text-primary)]">
+                    {renderInline(h, `tbl-${i}-h-${hi}`, onOpenCitation, onOpenVaultSource)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, ri) => (
+                <tr key={`tr-${ri}`} className="border-b border-[var(--border-hairline)] last:border-b-0">
+                  {headers.map((_, ci) => (
+                    <td key={`td-${ri}-${ci}`} className="px-3 py-2 align-top font-normal text-[var(--text-secondary)]">
+                      {renderInline(r[ci] ?? "", `tbl-${i}-r-${ri}-c-${ci}`, onOpenCitation, onOpenVaultSource)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      i = j - 1;
+      continue;
+    }
+
+    if (/^-{3,}$/.test(line.trim())) {
+      blocks.push(<hr key={`hr-${i}`} className="my-2 border-t border-[var(--border-hairline)]" />);
+      continue;
+    }
+    if (line.startsWith("### ")) {
+      blocks.push(
+        <h3 key={`h3-${i}`} className="pt-2 text-[15px] leading-[1.35] font-medium text-[var(--text-primary)]">
+          {renderInline(line.slice(4), `h3-${i}`, onOpenCitation, onOpenVaultSource)}
+        </h3>,
+      );
+      continue;
+    }
+    if (line.startsWith("## ")) {
+      blocks.push(
+        <h2 key={`h2-${i}`} className="pt-2 text-[17px] leading-[1.3] font-medium text-[var(--text-primary)]">
+          {renderInline(line.slice(3), `h2-${i}`, onOpenCitation, onOpenVaultSource)}
+        </h2>,
+      );
+      continue;
+    }
+    if (line.startsWith("# ")) {
+      blocks.push(
+        <h1 key={`h1-${i}`} className="pt-2 text-[19px] leading-[1.25] font-medium text-[var(--text-primary)]">
+          {renderInline(line.slice(2), `h1-${i}`, onOpenCitation, onOpenVaultSource)}
+        </h1>,
+      );
+      continue;
+    }
+    if (line.startsWith("> ")) {
+      blocks.push(
+        <blockquote key={`bq-${i}`} className="border-l-2 border-[var(--text-muted)] pl-3 text-[14px] text-[var(--text-secondary)]">
+          {renderInline(line.slice(2), `bq-${i}`, onOpenCitation, onOpenVaultSource)}
+        </blockquote>,
+      );
+      continue;
+    }
+    const orderedMatch = line.match(/^\s*(\d+[.)])\s+(.*)$/);
+    if (orderedMatch) {
+      blocks.push(
+        <div key={`ol-${i}`} className="flex items-start gap-2 pl-1">
+          <span className="min-w-[18px] shrink-0 text-[14px] font-medium text-[var(--text-muted)] tabular-nums">
+            {orderedMatch[1]}
+          </span>
+          <div className="min-w-0 flex-1">{renderInline(orderedMatch[2], `ol-${i}`, onOpenCitation, onOpenVaultSource)}</div>
+        </div>,
+      );
+      continue;
+    }
+    const bulletMatch = line.match(/^\s*(?:•|-|\*)\s+(.*)$/);
+    if (bulletMatch) {
+      blocks.push(
+        <div key={`li-${i}`} className="flex items-start gap-2.5 pl-1">
+          <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text-muted)]" />
+          <div className="min-w-0 flex-1">{renderInline(bulletMatch[1], `li-${i}`, onOpenCitation, onOpenVaultSource)}</div>
+        </div>,
+      );
+      continue;
+    }
+    blocks.push(
+      <div key={`p-${i}`} className="whitespace-pre-wrap">
+        {renderInline(line, `p-${i}`, onOpenCitation, onOpenVaultSource)}
+      </div>,
+    );
+  }
+
   return (
     <div className="space-y-2 text-[15px] leading-[1.65] font-normal text-[var(--text-primary)]">
-      {lines.map((rawLine, i) => {
-        const line = rawLine.trimEnd();
-        if (!line.trim()) return <div key={`sp-${i}`} className="h-1" />;
-
-        if (line.startsWith("### ")) {
-          return (
-            <h3 key={`h3-${i}`} className="pt-2 text-[15px] leading-[1.35] font-medium text-[var(--text-primary)]">
-              {renderInline(line.slice(4), `h3-${i}`, onOpenCitation, onOpenVaultSource)}
-            </h3>
-          );
-        }
-        if (line.startsWith("## ")) {
-          return (
-            <h2 key={`h2-${i}`} className="pt-2 text-[17px] leading-[1.3] font-medium text-[var(--text-primary)]">
-              {renderInline(line.slice(3), `h2-${i}`, onOpenCitation, onOpenVaultSource)}
-            </h2>
-          );
-        }
-        const bulletMatch = line.match(/^\s*(?:•|-|\*)\s+(.*)$/);
-        if (bulletMatch) {
-          return (
-            <div key={`li-${i}`} className="flex items-start gap-2.5 pl-1">
-              <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text-muted)]" />
-              <div className="min-w-0 flex-1">{renderInline(bulletMatch[1], `li-${i}`, onOpenCitation, onOpenVaultSource)}</div>
-            </div>
-          );
-        }
-        return (
-          <div key={`p-${i}`} className="whitespace-pre-wrap">
-            {renderInline(line, `p-${i}`, onOpenCitation, onOpenVaultSource)}
-          </div>
-        );
-      })}
+      {blocks}
     </div>
   );
 }
