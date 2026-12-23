@@ -4,8 +4,52 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Legal</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("legal:theme") || "light";
+          var dark = t === "dark" || (t === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      html, body { margin: 0; padding: 0; height: 100%; background: #FAFAF9; color: #0F0E0D; }
+      html[data-theme="dark"], html[data-theme="dark"] body { background: #0F0E0D; color: #FAFAF9; }
+      #app-splash {
+        position: fixed; inset: 0; z-index: 9999;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+        background: #FAFAF9; color: #0F0E0D;
+        transition: opacity 260ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      html[data-theme="dark"] #app-splash { background: #0F0E0D; color: #FAFAF9; }
+      #app-splash.splash-hide { opacity: 0; pointer-events: none; }
+      @keyframes splashEnter {
+        from { opacity: 0; transform: translateY(8px) scale(0.96); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      .splash-inner {
+        display: flex; flex-direction: column; align-items: center; gap: 12px;
+        animation: splashEnter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      .splash-quill {
+        width: 56px; height: 56px; object-fit: contain;
+        filter: invert(1);
+      }
+      html[data-theme="dark"] .splash-quill { filter: none; }
+      .splash-title {
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 24px; font-weight: 400; letter-spacing: 0.02em; line-height: 1;
+      }
+    </style>
   </head>
   <body>
+    <div id="app-splash" aria-hidden="true">
+      <div class="splash-inner">
+        <img src="/splash-logo.png" alt="" class="splash-quill" />
+        <span class="splash-title">Legal</span>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

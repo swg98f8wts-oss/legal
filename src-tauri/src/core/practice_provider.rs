@@ -55,7 +55,7 @@ impl<'a> LocalPracticeProvider<'a> {
 impl<'a> PracticeProvider for LocalPracticeProvider<'a> {
     fn search<'b>(&'b self, query: &'b PracticeQuery) -> PracticeFuture<'b> {
         Box::pin(async move {
-            let limit = if query.limit == 0 { 20 } else { query.limit.min(100) } as i64;
+            let limit = if query.limit == 0 { 20 } else { query.limit.min(200) } as i64;
             let q_stem = query.q.as_deref().map(stem_russian).filter(|s| !s.is_empty());
             let level = query.level.as_deref().filter(|s| !s.trim().is_empty());
             let art_pat = query.article.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(|a| {
@@ -78,7 +78,7 @@ impl<'a> PracticeProvider for LocalPracticeProvider<'a> {
                      FROM court_cases
                      WHERE (?1 IS NULL OR 1 = 1) AND (?2 IS NULL OR court_level = ?2)
                        AND (?3 IS NULL OR cited_articles_json LIKE ?3)
-                     ORDER BY decision_date DESC LIMIT ?4"
+                     ORDER BY (CASE WHEN LENGTH(full_text) > 600 THEN 0 ELSE 1 END), decision_date DESC LIMIT ?4"
                 };
                 let mut stmt = conn.prepare(sql)?;
                 let rows = stmt.query_map(params![q_stem, level, art_pat, limit], |r| {

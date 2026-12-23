@@ -72,7 +72,7 @@ export function DocAiPanel({
         undoSnapshot = onApplyAgentEdit(turn.doc_edit);
         editSummary = turn.doc_edit.summary;
         toast(`Агент: ${turn.doc_edit.summary}`);
-      } else if (docId && turn.linked_doc_id === docId && turn.rollback_version_id) {
+      } else if (docId && turn.linked_doc_id === docId) {
         onReloadDoc();
         editSummary = "Документ обновлён Агентом";
         toast("Документ обновлён Агентом");

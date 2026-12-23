@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 import { findCitationsInText } from "@/lib/citations";
 import type { LawPeekRef } from "@/types/legal";
+import { InlineCitationPill } from "./InlineCitationPill";
 
 interface CitationTextProps {
   text: string;
   onOpenCitation: (ref: LawPeekRef) => void;
 }
 
-function renderWithCitations(segment: string, keyPrefix: string, onOpenCitation: (ref: LawPeekRef) => void): ReactNode[] {
+const MD_LINK_RE = /(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/g;
+
+function renderLawCitations(segment: string, keyPrefix: string, onOpenCitation: (ref: LawPeekRef) => void): ReactNode[] {
   const matches = findCitationsInText(segment);
   if (matches.length === 0) return [segment];
   const out: ReactNode[] = [];
@@ -18,18 +21,44 @@ function renderWithCitations(segment: string, keyPrefix: string, onOpenCitation:
       ? { codeId: m.codeId, articleNum: m.articleNum, clauseNum: m.clauseNum }
       : { codeId: m.codeId, articleNum: m.articleNum };
     out.push(
-      <button
+      <InlineCitationPill
         key={`${keyPrefix}-${m.start}-${m.raw}`}
-        type="button"
-        onClick={() => onOpenCitation(ref)}
-        className="inline cursor-pointer rounded-[4px] bg-[var(--bg-surface)] px-1 py-0.5 text-left font-medium text-[var(--text-primary)] underline decoration-[var(--border-hairline)] underline-offset-[3px] transition-colors hover:bg-[var(--bg-hover)] hover:decoration-[var(--text-primary)]"
-      >
-        {m.raw}
-      </button>,
+        kind="law"
+        label={m.raw}
+        lawRef={ref}
+        onOpenLaw={onOpenCitation}
+      />,
     );
     cursor = m.end;
   }
   if (cursor < segment.length) out.push(segment.slice(cursor));
+  return out;
+}
+
+function renderLinksAndLaws(segment: string, keyPrefix: string, onOpenCitation: (ref: LawPeekRef) => void): ReactNode[] {
+  const out: ReactNode[] = [];
+  let cursor = 0;
+  let idx = 0;
+  MD_LINK_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = MD_LINK_RE.exec(segment)) !== null) {
+    if (m.index > cursor) {
+      out.push(...renderLawCitations(segment.slice(cursor, m.index), `${keyPrefix}-t-${idx}`, onOpenCitation));
+    }
+    out.push(
+      <InlineCitationPill
+        key={`${keyPrefix}-w-${idx}`}
+        kind="web"
+        title={m[2]}
+        url={m[3]}
+      />,
+    );
+    cursor = m.index + m[0].length;
+    idx += 1;
+  }
+  if (cursor < segment.length) {
+    out.push(...renderLawCitations(segment.slice(cursor), `${keyPrefix}-e-${idx}`, onOpenCitation));
+  }
   return out;
 }
 
@@ -41,7 +70,7 @@ function renderInline(line: string, lineKey: string, onOpenCitation: (ref: LawPe
     if (tok.startsWith("**") && tok.endsWith("**") && tok.length > 4) {
       out.push(
         <span key={`${lineKey}-b-${idx}`} className="font-medium text-[var(--text-primary)]">
-          {renderWithCitations(tok.slice(2, -2), `${lineKey}-b-${idx}`, onOpenCitation)}
+          {renderLinksAndLaws(tok.slice(2, -2), `${lineKey}-b-${idx}`, onOpenCitation)}
         </span>,
       );
     } else if (tok.startsWith("`") && tok.endsWith("`") && tok.length > 2) {
@@ -51,7 +80,7 @@ function renderInline(line: string, lineKey: string, onOpenCitation: (ref: LawPe
         </code>,
       );
     } else {
-      out.push(...renderWithCitations(tok, `${lineKey}-t-${idx}`, onOpenCitation));
+      out.push(...renderLinksAndLaws(tok, `${lineKey}-t-${idx}`, onOpenCitation));
     }
   });
   return out;

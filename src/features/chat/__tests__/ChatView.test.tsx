@@ -60,11 +60,13 @@ describe("ChatView (AI Assistant Home)", () => {
     render(<ChatView />);
     expect(await screen.findByRole("heading", { name: "Чем помочь?" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Прикрепить файл" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Диктовка голосом" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Источники и доверитель" }));
     expect(screen.getByLabelText("Доверитель")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Кодексы РФ" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Судебная практика" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Файлы доверителя" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Интернет" })).toBeTruthy();
 
     for (const label of ["Составить претензию", "Подготовить иск", "Проверить договор", "Подобрать практику"]) {
       expect(screen.getByRole("button", { name: label })).toBeTruthy();
@@ -93,7 +95,7 @@ describe("ChatView (AI Assistant Home)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "ст. 395 ГК РФ" }));
     expect(useAppStore.getState().lawPeek).toEqual({ codeId: "GK_RF", articleNum: "395" });
 
-    fireEvent.click(screen.getByRole("button", { name: /Ход работы ассистента/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Ход работы агента/i }));
     expect(screen.getByText("Чтение статьи")).toBeTruthy();
 
     fireEvent.click(await screen.findByRole("button", { name: "Открыть в редакторе" }));

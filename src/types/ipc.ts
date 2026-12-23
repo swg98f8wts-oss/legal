@@ -32,6 +32,7 @@ export interface ChatContext {
   deep_research?: boolean;
   document_text?: string | null;
   selected_text?: string | null;
+  allow_web_search?: boolean;
 }
 
 export interface SendChatRequest {
@@ -60,6 +61,7 @@ export interface AssistantTurn {
 
 export type StreamEventPayload =
   | { kind: "delta"; thread_id: string; delta: string }
+  | { kind: "reasoning"; thread_id: string; delta: string }
   | { kind: "tool_call"; thread_id: string; tool: ToolTraceItem }
   | { kind: "done"; turn: AssistantTurn };
 

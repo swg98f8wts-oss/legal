@@ -1,14 +1,15 @@
 /* TipTap A4 multi-page layout, Word multilevel lists, spellcheck, citations & clean print */
 
 .legal-citation {
-  text-decoration: underline dotted var(--text-muted);
+  text-decoration: underline dotted var(--paper-muted, var(--text-muted));
   text-underline-offset: 3px;
   border-radius: 4px;
+  color: inherit;
   transition: background-color var(--duration-fast) var(--ease-harvey),
     text-decoration-color var(--duration-fast) var(--ease-harvey);
 }
 .legal-citation:hover { background-color: rgba(143, 139, 133, 0.14); }
-.ctrl-held .legal-citation { cursor: pointer; text-decoration-color: var(--text-primary); }
+.ctrl-held .legal-citation { cursor: pointer; text-decoration-color: var(--paper-fg, var(--text-primary)); }
 .ctrl-held .legal-citation:hover { background-color: var(--highlight-clause); }
 
 .spell-typo {
@@ -25,12 +26,26 @@
 }
 
 .tiptap-a4.paper-white {
+  --text-primary: #0F0E0D;
+  --text-secondary: #33312C;
+  --text-muted: #6B6760;
+  --border-hairline: #D5D3CE;
+  --bg-surface: #F4F3F1;
+  --bg-hover: #EAE8E4;
+  --highlight-clause: #F3EFE6;
   --paper-bg: #FFFFFF;
   --paper-fg: #0F0E0D;
   --paper-muted: #6B6760;
   --paper-surface: #F4F3F1;
   --paper-border: #D5D3CE;
   color: #0F0E0D;
+}
+
+.tiptap-a4.paper-white .ProseMirror [style*="color: rgb(250, 250, 249)"],
+.tiptap-a4.paper-white .ProseMirror [style*="color: #fafaf9" i],
+.tiptap-a4.paper-white .ProseMirror [style*="color: #ffffff" i],
+.tiptap-a4.paper-white .ProseMirror [style*="color: rgb(255, 255, 255)"] {
+  color: #0F0E0D !important;
 }
 
 .tiptap-a4.paper-dark {

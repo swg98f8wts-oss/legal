@@ -30,6 +30,8 @@ pub struct ChatContext {
     pub document_text: Option<String>,
     #[serde(default)]
     pub selected_text: Option<String>,
+    #[serde(default)]
+    pub allow_web_search: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -84,6 +86,7 @@ impl Default for AiConfig {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StreamEventPayload {
     Delta { thread_id: String, delta: String },
+    Reasoning { thread_id: String, delta: String },
     ToolCall { thread_id: String, tool: ToolTraceItem },
     Done { turn: AssistantTurn },
 }

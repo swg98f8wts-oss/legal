@@ -1,9 +1,11 @@
-import { useState } from "react";
-import { Check, NavArrowDown, NavArrowRight, Sparks } from "iconoir-react";
+import { useEffect, useState } from "react";
+import { Book, Check, Globe, Journal, NavArrowDown, NavArrowRight, Page, Sparks } from "iconoir-react";
 import type { ToolTraceItem } from "@/types/legal";
 
 interface ReasoningTraceProps {
   tools: ToolTraceItem[];
+  reasoningText?: string;
+  durationSec?: number;
   isStreaming?: boolean;
 }
 
@@ -11,6 +13,7 @@ const TOOL_LABELS: Record<string, string> = {
   search_laws: "Поиск правовой нормы",
   get_article: "Чтение статьи",
   search_practice: "Подбор судебной практики",
+  web_search: "Поиск в интернете",
   check_citations: "Проверка ссылок",
   list_clients: "Поиск доверителя",
   get_client: "Карточка доверителя",
@@ -25,67 +28,104 @@ const TOOL_LABELS: Record<string, string> = {
   calculate_penalty: "Расчёт неустойки",
 };
 
-export function ReasoningTrace({ tools, isStreaming = false }: ReasoningTraceProps) {
+function renderToolIcon(name: string) {
+  if (name === "web_search") return <Globe width={12} height={12} strokeWidth={1.6} />;
+  if (name === "search_laws" || name === "get_article") return <Book width={12} height={12} strokeWidth={1.6} />;
+  if (name === "search_practice") return <Journal width={12} height={12} strokeWidth={1.6} />;
+  if (name === "create_document" || name === "update_document") return <Page width={12} height={12} strokeWidth={1.6} />;
+  return <Check width={11} height={11} strokeWidth={1.8} />;
+}
+
+export function ReasoningTrace({
+  tools,
+  reasoningText = "",
+  durationSec,
+  isStreaming = false,
+}: ReasoningTraceProps) {
   const [expanded, setExpanded] = useState(false);
-  const open = isStreaming ? true : expanded;
+  const [elapsed, setElapsed] = useState(0);
 
-  if (tools.length === 0 && !isStreaming) return null;
+  useEffect(() => {
+    if (!isStreaming) return;
+    setElapsed(0);
+    const id = window.setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [isStreaming]);
 
-  const heading = isStreaming
-    ? tools.length > 0
-      ? `Выполняю шаги (${tools.length})...`
-      : "Анализирую запрос..."
-    : `Ход работы ассистента (${tools.length})`;
+  const hasBody = tools.length > 0 || reasoningText.trim().length > 0;
+  if (!hasBody && !isStreaming) return null;
+
+  const open = isStreaming ? hasBody : expanded;
+
+  const title = isStreaming
+    ? elapsed > 0
+      ? `Рассуждаю (${elapsed} с)...`
+      : "Рассуждаю..."
+    : tools.length > 0
+      ? `Ход работы агента (${tools.length})`
+      : durationSec && durationSec > 0
+        ? `Обдумывал ${durationSec} с`
+        : "Рассуждения";
 
   return (
-    <div className="mb-3">
+    <div className="mb-3 w-full">
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setExpanded((prev) => !prev)}
-        className="group inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--text-muted)] hover:text-[var(--text-primary)]"
+        onClick={() => hasBody && setExpanded((prev) => !prev)}
+        className="group inline-flex cursor-pointer items-center gap-1.5 py-0.5 text-[13px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
       >
         <Sparks
-          width={13}
-          height={13}
+          width={14}
+          height={14}
           strokeWidth={1.5}
-          className={isStreaming ? "animate-pulse text-amber-500" : "text-[var(--text-muted)]"}
+          className={isStreaming ? "animate-pulse text-[var(--text-secondary)]" : "text-[var(--text-muted)]"}
         />
-        <span className={isStreaming ? "animate-pulse" : ""}>{heading}</span>
-        {open ? (
-          <NavArrowDown width={13} height={13} strokeWidth={1.5} className="text-[var(--text-muted)]" />
-        ) : (
-          <NavArrowRight width={13} height={13} strokeWidth={1.5} className="text-[var(--text-muted)]" />
+        <span className={isStreaming ? "shimmer-text" : ""}>{title}</span>
+        {hasBody && (
+          open ? (
+            <NavArrowDown width={13} height={13} strokeWidth={1.5} className="text-[var(--text-muted)]" />
+          ) : (
+            <NavArrowRight width={13} height={13} strokeWidth={1.5} className="text-[var(--text-muted)]" />
+          )
         )}
       </button>
 
-      {open && tools.length > 0 && (
-        <ol className="anim-page-enter mt-2 ml-2.5 space-y-2 border-l border-[var(--border-hairline)] pl-3.5">
-          {tools.map((tool, index) => (
-            <li key={`${tool.name}-${index}`} className="relative flex items-start gap-2 text-[12px] leading-[1.45]">
-              <span
-                className={[
-                  "mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
-                  tool.ok
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                    : "border-[var(--status-danger)]/40 bg-[var(--status-danger)]/10 text-[var(--status-danger)]",
-                ].join(" ")}
-              >
-                <Check width={10} height={10} strokeWidth={2} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <span className={tool.ok ? "font-medium text-[var(--text-primary)]" : "font-medium text-[var(--status-danger)]"}>
-                  {TOOL_LABELS[tool.name] ?? tool.name}
-                </span>
-                {tool.summary && (
-                  <p className="mt-0.5 text-[12px] font-normal text-[var(--text-muted)]">
-                    {tool.summary}
-                  </p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
+      {open && hasBody && (
+        <div className="anim-page-enter mt-1.5 ml-2 space-y-2.5 border-l border-[var(--border-hairline)] pl-3.5">
+          {reasoningText.trim() && (
+            <div className="max-h-[180px] overflow-y-auto whitespace-pre-wrap text-[12px] leading-[1.55] font-normal text-[var(--text-muted)]">
+              {reasoningText.trim()}
+            </div>
+          )}
+
+          {tools.length > 0 && (
+            <ol className="space-y-1.5">
+              {tools.map((tool, index) => (
+                <li key={`${tool.name}-${index}`} className="flex items-start gap-2 text-[12px] leading-[1.45]">
+                  <span
+                    className={[
+                      "mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full",
+                      tool.ok ? "text-[var(--text-secondary)]" : "text-[var(--status-danger)]",
+                    ].join(" ")}
+                  >
+                    {renderToolIcon(tool.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <span className={tool.ok ? "font-medium text-[var(--text-secondary)]" : "font-medium text-[var(--status-danger)]"}>
+                      {TOOL_LABELS[tool.name] ?? tool.name}
+                    </span>
+                    {tool.summary && (
+                      <span className="ml-1.5 text-[12px] font-normal text-[var(--text-muted)]">
+                        {tool.summary}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
       )}
     </div>
   );

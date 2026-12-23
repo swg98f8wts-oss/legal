@@ -9,11 +9,14 @@ pub struct PendingToolCall {
     pub id: String,
     pub name: String,
     pub arguments: String,
+    /// Preserves provider-specific metadata such as Google Gemini `extra_content.google.thought_signature`.
+    pub extra_content: Option<Value>,
 }
 
 #[derive(Debug, Default)]
 pub struct SseAccumulator {
     pub content: String,
+    pub reasoning: String,
     pub tool_calls: BTreeMap<usize, PendingToolCall>,
     buffer: Vec<u8>,
 }
@@ -28,7 +31,7 @@ impl SseAccumulator {
         self.buffer.extend_from_slice(chunk);
         while let Some(pos) = self.buffer.iter().position(|&b| b == b'\n') {
             let mut raw_line: Vec<u8> = self.buffer.drain(..=pos).collect();
-            raw_line.pop(); // remove '\n'
+            raw_line.pop();
             if raw_line.last() == Some(&b'\r') {
                 raw_line.pop();
             }
@@ -80,6 +83,20 @@ impl SseAccumulator {
             return;
         };
 
+        if let Some(thought) = delta
+            .get("reasoning_content")
+            .or_else(|| delta.get("reasoning"))
+            .and_then(Value::as_str)
+        {
+            if !thought.is_empty() {
+                self.reasoning.push_str(thought);
+                emit(StreamEventPayload::Reasoning {
+                    thread_id: thread_id.to_string(),
+                    delta: thought.to_string(),
+                });
+            }
+        }
+
         if let Some(text) = delta.get("content").and_then(Value::as_str) {
             if !text.is_empty() {
                 self.content.push_str(text);
@@ -91,11 +108,18 @@ impl SseAccumulator {
         }
 
         if let Some(tcs) = delta.get("tool_calls").and_then(Value::as_array) {
-            for tc in tcs {
-                let idx = tc.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+            for (pos, tc) in tcs.iter().enumerate() {
+                let idx = tc.get("index").and_then(Value::as_u64).map(|n| n as usize).unwrap_or(pos);
                 let entry = self.tool_calls.entry(idx).or_default();
                 if let Some(id) = tc.get("id").and_then(Value::as_str) {
-                    entry.id.push_str(id);
+                    if !id.is_empty() {
+                        entry.id.push_str(id);
+                    }
+                }
+                if let Some(extra) = tc.get("extra_content") {
+                    if !extra.is_null() {
+                        entry.extra_content = Some(extra.clone());
+                    }
                 }
                 if let Some(func) = tc.get("function") {
                     if let Some(name) = func.get("name").and_then(Value::as_str) {

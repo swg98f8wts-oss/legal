@@ -90,6 +90,7 @@ export function ChatView() {
         messages={session.messages}
         clients={session.clients}
         streamingText={session.streamingText}
+        streamingReasoning={session.streamingReasoning}
         streamingTools={session.streamingTools}
         isSending={session.isSending}
         onOpenCitation={openLawPeek}

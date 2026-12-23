@@ -13,12 +13,15 @@ export interface ChatUiMessage {
   tool_calls: ToolTraceItem[];
   linked_doc_id: string | null;
   rollback_version_id?: string | null;
+  reasoning?: string;
+  durationSec?: number;
 }
 
 interface ChatMessageListProps {
   messages: ChatUiMessage[];
   clients: ClientRecord[];
   streamingText: string;
+  streamingReasoning?: string;
   streamingTools: ToolTraceItem[];
   isSending: boolean;
   onOpenCitation: (ref: LawPeekRef) => void;
@@ -30,6 +33,7 @@ export function ChatMessageList({
   messages,
   clients,
   streamingText,
+  streamingReasoning = "",
   streamingTools,
   isSending,
   onOpenCitation,
@@ -86,7 +90,7 @@ export function ChatMessageList({
           const isLast = msg.id === lastAssistantId && !isSending;
           return (
             <article key={msg.id} className="anim-page-enter group flex flex-col items-start">
-              <ReasoningTrace tools={msg.tool_calls} />
+              <ReasoningTrace tools={msg.tool_calls} reasoningText={msg.reasoning} durationSec={msg.durationSec} />
               <div className="w-full">
                 <CitationText text={msg.content} onOpenCitation={onOpenCitation} />
               </div>
@@ -128,7 +132,7 @@ export function ChatMessageList({
 
         {isSending && (
           <article className="anim-page-enter flex flex-col items-start">
-            <ReasoningTrace tools={streamingTools} isStreaming />
+            <ReasoningTrace tools={streamingTools} reasoningText={streamingReasoning} isStreaming />
             {streamingText && (
               <div className="w-full">
                 <CitationText text={streamingText} onOpenCitation={onOpenCitation} />

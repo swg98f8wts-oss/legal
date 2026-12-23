@@ -143,3 +143,38 @@ fn test_deep_research_and_document_qa() {
     assert_eq!(rep.target.as_deref(), Some("ДОГОВОР ПОСТАВКИ"));
     assert_eq!(rep.content, "ДОГОВОР ПОДРЯДА");
 }
+
+#[test]
+fn test_gemini_schema_items_and_thought_signature_preservation() {
+    let schemas = crate::core::tools::tool_schemas_with_web(true);
+    assert!(schemas.iter().any(|s| s["function"]["name"] == "web_search"));
+    for s in &schemas {
+        if let Some(props) = s["function"]["parameters"]["properties"].as_object() {
+            for (k, v) in props {
+                if v.get("type").and_then(Value::as_str) == Some("array") {
+                    assert!(v.get("items").is_some(), "array prop '{k}' missing items for Gemini");
+                }
+            }
+        }
+    }
+
+    let sse = concat!(
+        "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Думаю о ст. 395\"}}]}\n",
+        "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"extra_content\":{\"google\":{\"thought_signature\":\"sig_abc123\"}},\"function\":{\"name\":\"create_document\",\"arguments\":\"{\\\"title\\\":\\\"Иск\\\"}\"}}]}}]}\n"
+    );
+    let mut acc = SseAccumulator::default();
+    let mut saw_reasoning = false;
+    acc.push_bytes(sse.as_bytes(), "t-gem", &mut |ev| {
+        if let StreamEventPayload::Reasoning { delta, .. } = ev {
+            if delta.contains("395") { saw_reasoning = true; }
+        }
+    });
+    acc.finish("t-gem", &mut |_| {});
+    let (_, calls) = acc.into_parts();
+    assert!(saw_reasoning);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].extra_content.as_ref().and_then(|e| e["google"]["thought_signature"].as_str()),
+        Some("sig_abc123"),
+    );
+}

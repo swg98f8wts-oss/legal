@@ -9,6 +9,7 @@ use crate::core::ai::{
     load_thread_messages, run_local_agent, stream_openai_with_emitter, AssistantTurn, ChatContext,
     ChatMessageRecord, ChatThreadRecord, StreamEventPayload,
 };
+use crate::core::citations::parse_citations;
 use crate::core::{stem_russian, AppError};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -101,13 +102,16 @@ pub fn global_search(state: State<'_, AppState>, query: String, limit: Option<i6
 
     state.db.with_conn(|conn| {
         let mut hits = Vec::new();
-        if !stemmed.is_empty() {
+        let mut seen_articles = std::collections::HashSet::new();
+
+        // 1. Direct exact match for legal citations like "статья 15 ГК РФ" or "ст. 395 ГК РФ"
+        for cite in parse_citations(q).into_iter().take(4) {
             let mut st = conn.prepare(
                 "SELECT a.id, a.code_id, c.short_code, a.article_num, a.title
-                 FROM articles a JOIN codes c ON c.id = a.code_id JOIN articles_fts f ON f.rowid = a.rowid
-                 WHERE articles_fts MATCH ?1 ORDER BY bm25(articles_fts) LIMIT ?2",
+                 FROM articles a JOIN codes c ON c.id = a.code_id
+                 WHERE a.code_id = ?1 AND a.article_num = ?2 LIMIT 1",
             )?;
-            for row in st.query_map(params![stemmed, lim], |r| {
+            for row in st.query_map(params![cite.code_id, cite.article_num], |r| {
                 Ok(GlobalSearchHit {
                     entity: "article".into(),
                     id: r.get(0)?,
@@ -115,7 +119,65 @@ pub fn global_search(state: State<'_, AppState>, query: String, limit: Option<i6
                     subtitle: r.get::<_, String>(1)?,
                     extra: Some(r.get::<_, String>(3)?),
                 })
-            })? { hits.push(row?); }
+            })? {
+                let h = row?;
+                if seen_articles.insert(h.id.clone()) {
+                    hits.push(h);
+                }
+            }
+        }
+
+        // 2. Direct article number match for queries like "статья 15" or "395"
+        let low_q = q.to_lowercase();
+        let cleaned_words: Vec<&str> = low_q
+            .split(|c: char| !c.is_alphanumeric() && c != '.')
+            .filter(|w| !w.is_empty() && !matches!(*w, "статья" | "статьи" | "статью" | "ст" | "пункт" | "п" | "часть" | "ч" | "рф" | "кодекс"))
+            .collect();
+        if cleaned_words.len() == 1 && cleaned_words[0].chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            let mut st = conn.prepare(
+                "SELECT a.id, a.code_id, c.short_code, a.article_num, a.title
+                 FROM articles a JOIN codes c ON c.id = a.code_id
+                 WHERE a.article_num = ?1 LIMIT ?2",
+            )?;
+            for row in st.query_map(params![cleaned_words[0], lim], |r| {
+                Ok(GlobalSearchHit {
+                    entity: "article".into(),
+                    id: r.get(0)?,
+                    title: format!("Ст. {} {} — {}", r.get::<_, String>(3)?, r.get::<_, String>(2)?, r.get::<_, String>(4)?),
+                    subtitle: r.get::<_, String>(1)?,
+                    extra: Some(r.get::<_, String>(3)?),
+                })
+            })? {
+                let h = row?;
+                if seen_articles.insert(h.id.clone()) {
+                    hits.push(h);
+                }
+            }
+        }
+
+        // 3. Morphological FTS5 search with legal stop-words cleaned
+        let fts_clean = stem_russian(&cleaned_words.join(" "));
+        let fts_query = if !fts_clean.is_empty() { fts_clean } else { stemmed.clone() };
+        if !fts_query.is_empty() {
+            let mut st = conn.prepare(
+                "SELECT a.id, a.code_id, c.short_code, a.article_num, a.title
+                 FROM articles a JOIN codes c ON c.id = a.code_id JOIN articles_fts f ON f.rowid = a.rowid
+                 WHERE articles_fts MATCH ?1 ORDER BY bm25(articles_fts) LIMIT ?2",
+            )?;
+            for row in st.query_map(params![fts_query, lim], |r| {
+                Ok(GlobalSearchHit {
+                    entity: "article".into(),
+                    id: r.get(0)?,
+                    title: format!("Ст. {} {} — {}", r.get::<_, String>(3)?, r.get::<_, String>(2)?, r.get::<_, String>(4)?),
+                    subtitle: r.get::<_, String>(1)?,
+                    extra: Some(r.get::<_, String>(3)?),
+                })
+            })? {
+                let h = row?;
+                if seen_articles.insert(h.id.clone()) {
+                    hits.push(h);
+                }
+            }
 
             let mut st = conn.prepare(
                 "SELECT c.id, c.case_number, c.title, c.court_name

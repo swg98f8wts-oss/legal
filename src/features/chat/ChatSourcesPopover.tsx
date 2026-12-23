@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { Book, Check, ControlSlider, Folder, Journal, User } from "iconoir-react";
+import { Book, Check, ControlSlider, Folder, Globe, Journal, User } from "iconoir-react";
 import type { ClientRecord } from "@/types/legal";
 import type { ChatSourcesState } from "./ChatComposer";
 
@@ -20,6 +20,7 @@ const SOURCE_ROWS: Array<{
   { key: "codes", label: "Кодексы РФ", Icon: Book },
   { key: "practice", label: "Судебная практика", Icon: Journal },
   { key: "files", label: "Файлы доверителя", Icon: Folder },
+  { key: "web", label: "Интернет", Icon: Globe },
 ];
 
 export function ChatSourcesPopover({
@@ -49,7 +50,8 @@ export function ChatSourcesPopover({
     };
   }, [open]);
 
-  const activeCount = Number(sources.codes) + Number(sources.practice) + Number(sources.files);
+  const activeCount =
+    Number(sources.codes) + Number(sources.practice) + Number(sources.files) + Number(sources.web);
   const activeClient = clients.find((c) => c.id === selectedClientId) ?? null;
 
   return (

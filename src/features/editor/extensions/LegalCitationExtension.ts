@@ -1,6 +1,7 @@
 import { Extension } from "@tiptap/react";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { findCitationsInText } from "@/lib/citations";
 import type { LawPeekRef } from "@/types/legal";
 
@@ -10,13 +11,38 @@ export interface LegalCitationOptions {
 
 const CITATION_PLUGIN_KEY = new PluginKey("legalCitation");
 
+function buildCitationDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (!node.isText || !node.text) return;
+    const matches = findCitationsInText(node.text);
+    for (const m of matches) {
+      if (m.end <= m.start) continue;
+      const attrs: Record<string, string> = {
+        class: "legal-citation",
+        "data-citation-code": m.codeId,
+        "data-citation-article": m.articleNum,
+        title: "Ctrl+Click — открыть норму",
+      };
+      if (m.clauseNum) {
+        attrs["data-citation-clause"] = m.clauseNum;
+      }
+      decorations.push(
+        Decoration.inline(pos + m.start, pos + m.end, attrs, {
+          inclusiveStart: false,
+          inclusiveEnd: false,
+        }),
+      );
+    }
+  });
+  return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty;
+}
+
 export const LegalCitationExtension = Extension.create<LegalCitationOptions>({
   name: "legalCitation",
 
   addOptions() {
-    return {
-      onOpenCitation: undefined,
-    };
+    return { onOpenCitation: undefined };
   },
 
   addProseMirrorPlugins() {
@@ -25,28 +51,14 @@ export const LegalCitationExtension = Extension.create<LegalCitationOptions>({
     return [
       new Plugin({
         key: CITATION_PLUGIN_KEY,
+        state: {
+          init: (_, { doc }) => buildCitationDecorations(doc),
+          apply: (tr, prev) => (tr.docChanged ? buildCitationDecorations(tr.doc) : prev),
+        },
         props: {
           decorations(state) {
-            const decorations: Decoration[] = [];
-            state.doc.descendants((node, pos) => {
-              if (!node.isText || !node.text) return;
-              const matches = findCitationsInText(node.text);
-              for (const m of matches) {
-                const attrs: Record<string, string> = {
-                  class: "legal-citation",
-                  "data-citation-code": m.codeId,
-                  "data-citation-article": m.articleNum,
-                  title: "Ctrl+Click — открыть норму",
-                };
-                if (m.clauseNum) {
-                  attrs["data-citation-clause"] = m.clauseNum;
-                }
-                decorations.push(Decoration.inline(pos + m.start, pos + m.end, attrs));
-              }
-            });
-            return DecorationSet.create(state.doc, decorations);
+            return CITATION_PLUGIN_KEY.getState(state) ?? DecorationSet.empty;
           },
-
           handleDOMEvents: {
             click(_view, event) {
               if (!(event.ctrlKey || event.metaKey) || !onOpenCitation) return false;

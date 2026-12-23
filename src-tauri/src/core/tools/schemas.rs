@@ -15,9 +15,23 @@ fn fn_tool(name: &str, description: &str, properties: Value, required: &[&str]) 
     })
 }
 
-/// Returns OpenAI-compatible JSON Schema definitions for all Legal Agent Tool Bus tools.
+/// Returns OpenAI/Gemini-compatible JSON Schema definitions for Legal Agent Tool Bus tools.
 pub fn tool_schemas() -> Vec<Value> {
-    vec![
+    tool_schemas_with_web(false)
+}
+
+pub fn tool_schemas_with_web(allow_web_search: bool) -> Vec<Value> {
+    let block_item_schema = json!({
+        "type": "object",
+        "properties": {
+            "type": { "type": "string", "enum": ["heading", "paragraph"] },
+            "level": { "type": "integer", "description": "Уровень заголовка (1-3)" },
+            "text": { "type": "string", "description": "Текст абзаца или заголовка" }
+        },
+        "required": ["text"]
+    });
+
+    let mut list = vec![
         fn_tool(
             "search_laws",
             "Морфологический поиск статей в базе кодексов и законов РФ",
@@ -96,7 +110,7 @@ pub fn tool_schemas() -> Vec<Value> {
                 "doc_type": { "type": "string", "enum": ["contract", "claim", "pretension", "other"] },
                 "client_id": { "type": "string" },
                 "template_id": { "type": "string" },
-                "content_blocks": { "type": "array", "description": "Массив блоков документа (heading/paragraph) или TipTap doc" },
+                "content_blocks": { "type": "array", "items": block_item_schema, "description": "Массив блоков документа (heading/paragraph)" },
                 "claim_amount": { "type": "number", "description": "Цена иска в рублях" },
                 "court_type": { "type": "string", "enum": ["soyu", "arbitrazh"] }
             }),
@@ -107,7 +121,7 @@ pub fn tool_schemas() -> Vec<Value> {
             "Обновить текст документа (предварительно сохраняет снимок отката в document_versions)",
             json!({
                 "doc_id": { "type": "string" },
-                "content_blocks": { "type": "array" }
+                "content_blocks": { "type": "array", "items": block_item_schema, "description": "Новый массив блоков документа" }
             }),
             &["doc_id", "content_blocks"],
         ),
@@ -141,5 +155,19 @@ pub fn tool_schemas() -> Vec<Value> {
             }),
             &["mode", "principal", "date_from", "date_to"],
         ),
-    ]
+    ];
+
+    if allow_web_search {
+        list.push(fn_tool(
+            "web_search",
+            "Поиск актуальной информации в интернете (тарифы, новости законодательства РФ, официальные сайты)",
+            json!({
+                "query": { "type": "string", "description": "Поисковый запрос на русском языке" },
+                "limit": { "type": "integer", "description": "Количество результатов (1-8)" }
+            }),
+            &["query"],
+        ));
+    }
+
+    list
 }

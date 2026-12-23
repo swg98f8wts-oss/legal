@@ -1,13 +1,15 @@
 import type { KeyboardEvent } from "react";
-import { ArrowUp, Atom, Attachment, Upload } from "iconoir-react";
+import { ArrowUp, Atom, Attachment, Microphone, MicrophoneMute, Upload } from "iconoir-react";
 import type { ClientRecord } from "@/types/legal";
 import { ChatAttachments, type ChatAttachmentItem } from "./ChatAttachments";
 import { ChatSourcesPopover } from "./ChatSourcesPopover";
+import { useVoiceInput } from "./useVoiceInput";
 
 export interface ChatSourcesState {
   codes: boolean;
   practice: boolean;
   files: boolean;
+  web: boolean;
 }
 
 interface ChatComposerProps {
@@ -37,6 +39,11 @@ export function ChatComposer(props: ChatComposerProps) {
     onRemoveFile, onRetryFile, attachError, sources, onToggleSource,
     deepResearch, onToggleDeepResearch,
   } = props;
+
+  const voice = useVoiceInput((chunk) => {
+    const sep = value.trim() ? " " : "";
+    onChange(`${value}${sep}${chunk}`);
+  });
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -122,15 +129,37 @@ export function ChatComposer(props: ChatComposerProps) {
           </button>
         </div>
 
-        <button
-          type="button"
-          aria-label="Отправить"
-          disabled={disabled || !value.trim()}
-          onClick={onSubmit}
-          className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-35"
-        >
-          <ArrowUp width={16} height={16} strokeWidth={1.75} />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label={voice.recording ? "Остановить диктовку" : "Диктовка голосом"}
+            title={voice.recording ? "Остановить диктовку" : "Диктовка голосом (RU)"}
+            disabled={disabled}
+            onClick={voice.toggle}
+            className={[
+              "inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 transition-colors disabled:opacity-40",
+              voice.recording
+                ? "animate-pulse bg-red-500/15 text-red-600 dark:text-red-400"
+                : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+            ].join(" ")}
+          >
+            {voice.recording ? (
+              <MicrophoneMute width={16} height={16} strokeWidth={1.6} />
+            ) : (
+              <Microphone width={16} height={16} strokeWidth={1.6} />
+            )}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Отправить"
+            disabled={disabled || !value.trim()}
+            onClick={() => { voice.stop(); onSubmit(); }}
+            className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-fg)] transition-opacity hover:opacity-90 disabled:pointer-events-none disabled:opacity-35"
+          >
+            <ArrowUp width={16} height={16} strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
     </div>
   );

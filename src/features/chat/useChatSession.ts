@@ -27,22 +27,25 @@ export function useChatSession() {
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<ChatAttachmentItem[]>([]);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [sources, setSources] = useState<ChatSourcesState>({ codes: true, practice: true, files: true });
+  const [sources, setSources] = useState<ChatSourcesState>({ codes: true, practice: true, files: true, web: true });
   const [deepResearch, setDeepResearch] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [streamingText, setStreamingText] = useState("");
+  const [streamingReasoning, setStreamingReasoning] = useState("");
   const [streamingTools, setStreamingTools] = useState<ToolTraceItem[]>([]);
 
   const skipNextLoadRef = useRef<string | null>(null);
   const requestGenRef = useRef(0);
   const sendingRef = useRef(false);
+  const reasoningBufRef = useRef("");
+  const sendStartedAtRef = useRef(0);
   const activeThreadRef = useRef<string | null>(activeThreadId);
   const selectedClientRef = useRef<string | null>(selectedClientId);
   activeThreadRef.current = activeThreadId;
   selectedClientRef.current = selectedClientId;
 
   function resetStreaming() {
-    sendingRef.current = false; setIsSending(false); setStreamingText(""); setStreamingTools([]);
+    sendingRef.current = false; setIsSending(false); setStreamingText(""); setStreamingReasoning(""); reasoningBufRef.current = ""; setStreamingTools([]);
   }
 
   useEffect(() => {
@@ -56,10 +59,13 @@ export function useChatSession() {
     void ipc
       .onChatStream((p) => {
         if (!active || !sendingRef.current) return;
-        if (p.kind !== "delta" && p.kind !== "tool_call") return;
+        if (p.kind !== "delta" && p.kind !== "reasoning" && p.kind !== "tool_call") return;
         if (activeThreadRef.current && p.thread_id !== activeThreadRef.current) return;
         if (p.kind === "delta") setStreamingText((prev) => prev + p.delta);
-        else setStreamingTools((prev) => [...prev, p.tool]);
+        else if (p.kind === "reasoning") {
+          reasoningBufRef.current += p.delta;
+          setStreamingReasoning((prev) => prev + p.delta);
+        } else setStreamingTools((prev) => [...prev, p.tool]);
       })
       .then((fn) => (active ? (unlisten = fn) : fn()))
       .catch(() => {});
@@ -132,7 +138,9 @@ export function useChatSession() {
     sendingRef.current = true;
     const threadDocId = [...messages].reverse().find((m) => m.linked_doc_id)?.linked_doc_id ?? null;
     const readyFileIds = attachments.filter((a) => a.status === "ready").map((a) => a.id);
-    setPrompt(""); setErrorText(null); setIsSending(true); setStreamingText(""); setStreamingTools([]);
+    sendStartedAtRef.current = Date.now();
+    reasoningBufRef.current = "";
+    setPrompt(""); setErrorText(null); setIsSending(true); setStreamingText(""); setStreamingReasoning(""); setStreamingTools([]);
 
     const tempId = `local-${Date.now()}`;
     setMessages((prev) => [...prev, { id: tempId, role: "user", content: trimmed, tool_calls: [], linked_doc_id: null }]);
@@ -145,13 +153,20 @@ export function useChatSession() {
           attached_file_ids: sources.files ? readyFileIds : [],
           active_doc_id: threadDocId,
           deep_research: deepResearch,
+          allow_web_search: sources.web,
         },
       });
       if (requestGenRef.current !== gen) return;
       if (turn.thread_id !== activeThreadId) { skipNextLoadRef.current = turn.thread_id; openThread(turn.thread_id); }
+      const durationSec = Math.max(1, Math.round((Date.now() - sendStartedAtRef.current) / 1000));
+      const finalReasoning = reasoningBufRef.current;
       setMessages((prev) => [
         ...prev.map((m) => (m.id === tempId ? { ...m, id: turn.user_message_id } : m)),
-        { id: turn.assistant_message_id, role: "assistant", content: turn.content, tool_calls: turn.tool_calls, linked_doc_id: turn.linked_doc_id, rollback_version_id: turn.rollback_version_id },
+        {
+          id: turn.assistant_message_id, role: "assistant", content: turn.content,
+          tool_calls: turn.tool_calls, linked_doc_id: turn.linked_doc_id, rollback_version_id: turn.rollback_version_id,
+          reasoning: finalReasoning || undefined, durationSec,
+        },
       ]);
       void refreshRecents();
     } catch (err) {
@@ -189,7 +204,7 @@ export function useChatSession() {
     retryFile: (id: string) => { const item = attachments.find((a) => a.id === id); if (item?.path) void attachSinglePath(item.path, id); },
     attachPaths, errorText, sources, toggleSource: (k: keyof ChatSourcesState) => setSources((p) => ({ ...p, [k]: !p[k] })),
     deepResearch, setDeepResearch, toggleDeepResearch: () => setDeepResearch((v) => !v),
-    isSending, streamingText, streamingTools, handleAttachFile, handleSend: () => sendPromptText(prompt),
+    isSending, streamingText, streamingReasoning, streamingTools, handleAttachFile, handleSend: () => sendPromptText(prompt),
     handleRegenerate, handleNewChat, handleDeleteCurrentThread,
   };
 }

@@ -18,3 +18,11 @@ if (rootEl) {
     </StrictMode>,
   );
 }
+
+const splashEl = document.getElementById("app-splash");
+if (splashEl) {
+  window.setTimeout(() => {
+    splashEl.classList.add("splash-hide");
+    window.setTimeout(() => splashEl.remove(), 280);
+  }, 320);
+}
