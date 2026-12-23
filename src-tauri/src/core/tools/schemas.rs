@@ -1,5 +1,8 @@
 use serde_json::{json, Value};
 
+use crate::core::ai::types::ToolSpec;
+use crate::core::tools::policy::ToolPolicy;
+
 fn fn_tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     let mut params = serde_json::Map::new();
     params.insert("type".into(), json!("object"));
@@ -162,14 +165,67 @@ pub fn tool_schemas_with_web(allow_web_search: bool) -> Vec<Value> {
     if allow_web_search {
         list.push(fn_tool(
             "web_search",
-            "Поиск актуальной информации в интернете (тарифы, новости законодательства РФ, официальные сайты)",
+            "Поиск актуальной информации в интернете (тарифы, новости законодательства РФ, официальные сайты, разъяснения)",
             json!({
                 "query": { "type": "string", "description": "Поисковый запрос на русском языке" },
                 "limit": { "type": "integer", "description": "Количество результатов (1-8)" }
             }),
             &["query"],
         ));
+        list.push(fn_tool(
+            "fetch_webpage",
+            "Загрузить и прочитать текстовое содержимое веб-страницы по URL из результатов поиска",
+            json!({
+                "url": { "type": "string", "description": "Публичный http/https URL страницы" },
+                "max_chars": { "type": "integer", "description": "Максимум символов (500-12000)" }
+            }),
+            &["url"],
+        ));
+        list.push(fn_tool(
+            "search_pravo_live",
+            "Прямой онлайн-поиск свежих официальных актов на publication.pravo.gov.ru (ФЗ, указы, постановления Правительства и КС РФ)",
+            json!({
+                "query": { "type": "string", "description": "Название или реквизиты нормативного акта" },
+                "limit": { "type": "integer", "description": "Максимум результатов (1-8)" }
+            }),
+            &["query"],
+        ));
     }
 
+    list.push(fn_tool(
+        "check_citations",
+        "Проверить упоминания статей кодексов РФ в тексте (действует, утратила силу или не найдена)",
+        json!({
+            "text": { "type": "string", "description": "Текст документа или ответа для проверки ссылок" }
+        }),
+        &["text"],
+    ));
+    list.push(fn_tool(
+        "search_vaults",
+        "Поиск по документам загруженных «ИИ-Архивов» (возвращает цитаты и метки [[vault:...]])",
+        json!({
+            "query": { "type": "string", "description": "Поисковый запрос по материалам архивов" },
+            "limit": { "type": "integer", "description": "Максимум фрагментов (1-15)" }
+        }),
+        &["query"],
+    ));
+
     list
+}
+
+/// Converts Legal Agent tools to provider-agnostic `ToolSpec`s filtered strictly by `ToolPolicy`.
+pub fn tool_specs_for_policy(policy: &ToolPolicy) -> Vec<ToolSpec> {
+    tool_schemas_with_web(policy.use_web)
+        .into_iter()
+        .filter_map(|v| {
+            let f = v.get("function")?;
+            let name = f.get("name")?.as_str()?.to_string();
+            if !policy.is_tool_allowed(&name) {
+                return None;
+            }
+            let description = f.get("description").and_then(Value::as_str).unwrap_or("").to_string();
+            let parameters = f.get("parameters").cloned().unwrap_or_else(|| json!({"type":"object","properties":{}}));
+            Some(ToolSpec { name, description, parameters })
+        })
+        .collect()
 }

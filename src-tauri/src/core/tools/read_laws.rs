@@ -1,7 +1,7 @@
 use rusqlite::{params, OptionalExtension, Row};
 use serde_json::{json, Value};
 
-use crate::core::citations::parse_citations;
+use crate::core::citations::{check_citations, parse_citations};
 use crate::core::citations_aliases::normalize_code_alias;
 use crate::core::{stem_russian, AppError};
 use crate::db::Database;
@@ -133,6 +133,15 @@ pub fn tool_search_practice(db: &Database, args: &Value) -> Result<Value, AppErr
         }
         Ok(json!({ "items": items }))
     })
+}
+
+pub fn tool_check_citations(db: &Database, args: &Value) -> Result<Value, AppError> {
+    let text = args.get("text").and_then(Value::as_str).unwrap_or("").trim();
+    if text.is_empty() {
+        return Err(AppError::Validation("Параметр text не может быть пустым".into()));
+    }
+    let checked = check_citations(db, text)?;
+    Ok(json!({ "items": checked }))
 }
 
 pub fn tool_list_templates(db: &Database, args: &Value) -> Result<Value, AppError> {

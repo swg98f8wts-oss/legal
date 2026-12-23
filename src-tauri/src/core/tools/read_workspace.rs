@@ -133,3 +133,77 @@ pub fn tool_search_client_files(db: &Database, args: &Value) -> Result<Value, Ap
         Ok(json!({ "items": items }))
     })
 }
+
+/// Searches uploaded AI-Archive (`vault_chunks_fts`) materials.
+/// Enforces attorney-client confidentiality: when `scoped_client_id` is set in Main Chat,
+/// restricts results strictly to vaults linked to that client (`vaults.client_id = scoped_client_id`).
+pub fn tool_search_vaults(
+    db: &Database,
+    args: &Value,
+    scoped_client_id: Option<&str>,
+) -> Result<Value, AppError> {
+    let query = args.get("query").and_then(Value::as_str).unwrap_or("").trim();
+    if query.is_empty() {
+        return Err(AppError::Validation("Параметр query не может быть пустым".into()));
+    }
+    let limit = args.get("limit").and_then(Value::as_i64).unwrap_or(6).clamp(1, 15);
+    let client_filter = scoped_client_id.map(str::trim).filter(|s| !s.is_empty());
+    let stemmed = stem_russian(query);
+
+    let map_row = |r: &Row<'_>| -> rusqlite::Result<Value> {
+        let file_id: String = r.get(0)?;
+        let chunk_id: String = r.get(1)?;
+        let vault_name: String = r.get(2)?;
+        let filename: String = r.get(3)?;
+        let location: String = r.get(4)?;
+        let content: String = r.get(5)?;
+        let cite_token = format!("[[vault:{file_id}:{chunk_id}|{filename}, {location}]]");
+        Ok(json!({
+            "file_id": file_id,
+            "chunk_id": chunk_id,
+            "vault_name": vault_name,
+            "filename": filename,
+            "location_label": location,
+            "content": content,
+            "cite_token": cite_token
+        }))
+    };
+
+    db.with_conn(|conn| {
+        let mut items = Vec::new();
+        if !stemmed.is_empty() {
+            let fts_sql = "SELECT vc.file_id, vc.id, v.name, vf.filename, vc.location_label, vc.content
+                           FROM vault_chunks vc
+                           JOIN vault_chunks_fts f ON f.rowid = vc.rowid
+                           JOIN vault_files vf ON vf.id = vc.file_id
+                           JOIN vaults v ON v.id = vc.vault_id
+                           WHERE vault_chunks_fts MATCH ?1 AND (?2 IS NULL OR v.client_id = ?2)
+                           ORDER BY bm25(vault_chunks_fts) LIMIT ?3";
+            let mut stmt = conn.prepare(fts_sql)?;
+            for row in stmt.query_map(params![stemmed, client_filter, limit], map_row)? {
+                items.push(row?);
+            }
+            if items.is_empty() && stemmed.contains(' ') {
+                let or_q = stemmed.split_whitespace().collect::<Vec<_>>().join(" OR ");
+                for row in stmt.query_map(params![or_q, client_filter, limit], map_row)? {
+                    items.push(row?);
+                }
+            }
+        }
+        if items.is_empty() {
+            let pat = format!("%{query}%");
+            let mut stmt = conn.prepare(
+                "SELECT vc.file_id, vc.id, v.name, vf.filename, vc.location_label, vc.content
+                 FROM vault_chunks vc
+                 JOIN vault_files vf ON vf.id = vc.file_id
+                 JOIN vaults v ON v.id = vc.vault_id
+                 WHERE (vc.content LIKE ?1 OR vf.filename LIKE ?1) AND (?2 IS NULL OR v.client_id = ?2)
+                 LIMIT ?3",
+            )?;
+            for row in stmt.query_map(params![pat, client_filter, limit], map_row)? {
+                items.push(row?);
+            }
+        }
+        Ok(json!({ "items": items }))
+    })
+}
