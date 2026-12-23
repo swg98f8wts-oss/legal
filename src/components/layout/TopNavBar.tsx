@@ -5,6 +5,7 @@ import { toast } from "@/store/useToastStore";
 
 const ROUTE_LABELS: Record<AppRoute, string> = {
   chat: "Агент",
+  vault: "ИИ-Архив",
   documents: "Документы",
   editor: "Редактор документа",
   laws: "Законы и кодексы",

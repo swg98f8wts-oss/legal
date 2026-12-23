@@ -11,6 +11,7 @@ pub mod practice_provider;
 pub mod pravo_client;
 pub mod stemmer;
 pub mod tools;
+pub mod vault;
 
 #[cfg(test)]
 mod citations_tests;

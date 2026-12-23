@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Book, Globe, OpenNewWindow } from "iconoir-react";
-import type { LawPeekRef } from "@/types/legal";
+import { Book, Globe, OpenNewWindow, Page } from "iconoir-react";
+import type { LawPeekRef, VaultPeekRef } from "@/types/legal";
 
 interface WebCitationProps {
   kind: "web";
@@ -16,7 +16,14 @@ interface LawCitationProps {
   onOpenLaw: (ref: LawPeekRef) => void;
 }
 
-type InlineCitationPillProps = WebCitationProps | LawCitationProps;
+interface VaultCitationProps {
+  kind: "vault";
+  label: string;
+  vaultRef: VaultPeekRef;
+  onOpenVault: (ref: VaultPeekRef) => void;
+}
+
+type InlineCitationPillProps = WebCitationProps | LawCitationProps | VaultCitationProps;
 
 function extractHost(rawUrl: string): string {
   try {
@@ -28,6 +35,41 @@ function extractHost(rawUrl: string): string {
 
 export function InlineCitationPill(props: InlineCitationPillProps) {
   const [hovered, setHovered] = useState(false);
+
+  if (props.kind === "vault") {
+    return (
+      <span
+        className="relative inline-block align-baseline"
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+      >
+        <button
+          type="button"
+          onClick={() => props.onOpenVault(props.vaultRef)}
+          className="mx-0.5 inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 align-baseline text-[11px] leading-[1.2] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+        >
+          <Page width={11} height={11} strokeWidth={1.6} className="shrink-0 text-[var(--text-muted)]" />
+          <span className="max-w-[200px] truncate">{props.label}</span>
+        </button>
+        {hovered && (
+          <span
+            role="tooltip"
+            className="anim-pop pointer-events-none absolute bottom-full left-1/2 z-40 mb-1.5 w-[250px] -translate-x-1/2 rounded-[10px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-2.5 text-left shadow-[var(--shadow-popover)]"
+          >
+            <span className="block text-[12px] font-medium text-[var(--text-primary)]">{props.label}</span>
+            {props.vaultRef.quote && (
+              <span className="mt-1 block line-clamp-3 text-[11px] font-normal text-[var(--text-secondary)]">
+                «{props.vaultRef.quote}»
+              </span>
+            )}
+            <span className="mt-1 block text-[11px] font-normal text-[var(--text-muted)]">
+              Нажмите, чтобы открыть оригинал фрагмента справа
+            </span>
+          </span>
+        )}
+      </span>
+    );
+  }
 
   if (props.kind === "law") {
     return (

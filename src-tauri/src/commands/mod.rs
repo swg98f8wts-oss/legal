@@ -5,6 +5,7 @@ pub mod laws;
 pub mod settings;
 pub mod system;
 pub mod templates;
+pub mod vault;
 
 use std::path::PathBuf;
 

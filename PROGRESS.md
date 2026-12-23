@@ -62,3 +62,14 @@
 - [x] **F2** Обновление `A4PageSurface.tsx` (запрет ввода в зазоре между страницами, активная страница `X из Y`) и `editor-a4.css`
 - [x] **F3** Изолированный модуль печати `printDocument.ts` (без сжатия, без двойных полей, с колонтитулами на всех страницах) + интеграция
 - [x] **F4** Тесты, аудит инвариантов, релиз `v0.5.1` и сборка Windows `.exe`
+
+
+## Релиз v0.6.0 — «ИИ-Архив» (Harvey Vault + NotebookLM)
+- [x] **A1** Схема SQLite (`vaults`, `vault_folders`, `vault_files`, `vault_chunks`, `vault_chunks_fts`, `vault_analyses`) и миграция `chat_threads`
+- [x] **A2** Хранилище файлов, постраничный/поабзацный чанкер, автокатегории и FTS5-поиск (`src-tauri/src/core/vault/`)
+- [x] **A3** Vision OCR-движок (`ocr.rs`) и резолвер коротких цитат `[S1]` → `[[vault:...]]` (`citations.rs`)
+- [x] **A4** Чат по архиву, Review Table, Хронология, Черновик документа и IPC-команды Tauri + `Ctrl+K`
+- [x] **A5** Типы TypeScript, IPC-мост, Sidebar «ИИ-Архив» (`Suitcase`), `vaultPeek` и пилюли цитат в `CitationText`
+- [x] **A6** Ядро интерфейса Harvey Vault (`VaultListView`, `VaultWorkspaceView`, `VaultFilesTable`, `VaultModals`, `pdfOcrClient`)
+- [x] **A7** Полноэкранные режимы анализа (`VaultChatView`, `VaultReviewTableView`, `VaultTimelineView`, `VaultResultsList`) и правая панель `VaultSourcePeekPanel`
+- [x] **A8** Тесты Vitest, аудит инвариантов (`AUDIT_ISSUES: 0`), релиз `v0.6.0` и сборка Windows `.exe`

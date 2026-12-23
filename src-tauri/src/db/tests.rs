@@ -150,3 +150,65 @@ fn test_fts5_russian_morphological_match() {
 
     assert_eq!(matched_ids, vec!["GK_RF:330".to_string()]);
 }
+
+#[test]
+fn test_vault_schema_fts_and_thread_isolation() {
+    use crate::core::ai::history::{create_vault_thread, ensure_thread, list_chat_threads, list_vault_threads};
+
+    let db = Database::open_in_memory().expect("open in-memory db");
+    let tables: HashSet<String> = db
+        .with_conn(|conn| {
+            let mut stmt = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            Ok(rows.filter_map(Result::ok).collect())
+        })
+        .expect("list tables");
+
+    for t in ["vaults", "vault_folders", "vault_files", "vault_chunks", "vault_chunks_fts", "vault_analyses"] {
+        assert!(tables.contains(t), "missing vault table: {t}");
+    }
+    db.run_migrations().expect("idempotent repeat migrations");
+
+    let now = "2026-12-23T10:00:00Z";
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO vaults (id, name, code, description, client_id, created_at, updated_at)
+             VALUES ('v1', 'Дело А40', 'А40-1/2026', '', NULL, ?1, ?1)",
+            [now],
+        )?;
+        conn.execute(
+            "INSERT INTO vault_files (id, vault_id, filename, ext, disk_path, size_bytes, doc_category, ocr_status, page_count, needs_review, review_note, created_at, updated_at)
+             VALUES ('f1', 'v1', 'Решение АС.pdf', 'pdf', '', 1024, 'court_decision', 'ready', 4, 0, '', ?1, ?1)",
+            [now],
+        )?;
+        let text = "Суд установил пропуск срока исковой давности по поставке.";
+        conn.execute(
+            "INSERT INTO vault_chunks (id, vault_id, file_id, chunk_index, page_number, location_label, content, stemmed_text)
+             VALUES ('c1', 'v1', 'f1', 0, 4, 'стр. 4', ?1, ?2)",
+            rusqlite::params![text, stem_russian(text)],
+        )?;
+        Ok(())
+    })
+    .expect("seed vault data");
+
+    let q = stem_russian("давность");
+    let hits: Vec<String> = db
+        .with_conn(|conn| {
+            let mut stmt = conn.prepare("SELECT chunk_id FROM vault_chunks_fts WHERE vault_chunks_fts MATCH ?1")?;
+            let rows = stmt.query_map([q], |r| r.get::<_, String>(0))?;
+            Ok(rows.filter_map(Result::ok).collect())
+        })
+        .expect("fts match");
+    assert_eq!(hits, vec!["c1".to_string()]);
+
+    let main_tid = ensure_thread(&db, None, "Обычный вопрос", None).expect("main thread");
+    let vault_tid = create_vault_thread(&db, "v1", "Анализ сроков", &["f1".to_string()]).expect("vault thread");
+
+    let main_list = list_chat_threads(&db, None).expect("list main threads");
+    assert_eq!(main_list.len(), 1);
+    assert_eq!(main_list[0].id, main_tid);
+
+    let vault_list = list_vault_threads(&db, "v1").expect("list vault threads");
+    assert_eq!(vault_list.len(), 1);
+    assert_eq!(vault_list[0].id, vault_tid);
+}

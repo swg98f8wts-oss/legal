@@ -132,4 +132,48 @@ CREATE TRIGGER IF NOT EXISTS client_files_au AFTER UPDATE ON client_files BEGIN
     INSERT INTO client_files_fts(rowid, file_id, filename, extracted_text, stemmed_text)
     VALUES (new.rowid, new.id, new.filename, new.extracted_text, new.stemmed_text);
 END;
+
+CREATE VIRTUAL TABLE IF NOT EXISTS vault_chunks_fts USING fts5(
+    chunk_id UNINDEXED,
+    vault_id UNINDEXED,
+    file_id UNINDEXED,
+    filename,
+    location_label,
+    content,
+    stemmed_text,
+    tokenize='unicode61'
+);
+
+CREATE TRIGGER IF NOT EXISTS vault_chunks_ai AFTER INSERT ON vault_chunks BEGIN
+    INSERT INTO vault_chunks_fts(rowid, chunk_id, vault_id, file_id, filename, location_label, content, stemmed_text)
+    VALUES (
+        new.rowid,
+        new.id,
+        new.vault_id,
+        new.file_id,
+        COALESCE((SELECT filename FROM vault_files WHERE id = new.file_id), ''),
+        new.location_label,
+        new.content,
+        new.stemmed_text
+    );
+END;
+
+CREATE TRIGGER IF NOT EXISTS vault_chunks_ad AFTER DELETE ON vault_chunks BEGIN
+    DELETE FROM vault_chunks_fts WHERE rowid = old.rowid;
+END;
+
+CREATE TRIGGER IF NOT EXISTS vault_chunks_au AFTER UPDATE ON vault_chunks BEGIN
+    DELETE FROM vault_chunks_fts WHERE rowid = old.rowid;
+    INSERT INTO vault_chunks_fts(rowid, chunk_id, vault_id, file_id, filename, location_label, content, stemmed_text)
+    VALUES (
+        new.rowid,
+        new.id,
+        new.vault_id,
+        new.file_id,
+        COALESCE((SELECT filename FROM vault_files WHERE id = new.file_id), ''),
+        new.location_label,
+        new.content,
+        new.stemmed_text
+    );
+END;
 "#;

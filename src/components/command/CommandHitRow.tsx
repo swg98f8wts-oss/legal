@@ -1,4 +1,4 @@
-import { Book, Folder, Group, Journal, Page } from "iconoir-react";
+import { Book, Folder, Group, Journal, Page, Suitcase } from "iconoir-react";
 import type { GlobalSearchHit } from "@/types/legal";
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -7,6 +7,7 @@ const ENTITY_LABELS: Record<string, string> = {
   practice: "Практика",
   client: "Доверитель",
   template: "Шаблон",
+  vault: "ИИ-Архив",
 };
 
 function EntityIcon({ entity }: { entity: string }) {
@@ -20,6 +21,8 @@ function EntityIcon({ entity }: { entity: string }) {
       return <Journal {...props} />;
     case "client":
       return <Group {...props} />;
+    case "vault":
+      return <Suitcase {...props} />;
     default:
       return <Folder {...props} />;
   }

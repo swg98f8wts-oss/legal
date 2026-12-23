@@ -119,7 +119,7 @@ pub fn list_chat_threads(db: &Database, client_id: Option<&str>) -> Result<Vec<C
     db.with_conn(|conn| {
         let mut stmt = conn.prepare(
             "SELECT id, title, client_id, created_at, updated_at FROM chat_threads
-             WHERE (?1 IS NULL OR client_id = ?1) ORDER BY updated_at DESC LIMIT 100",
+             WHERE vault_id IS NULL AND (?1 IS NULL OR client_id = ?1) ORDER BY updated_at DESC LIMIT 100",
         )?;
         let rows = stmt.query_map([client_id], |r| {
             Ok(ChatThreadRecord {
@@ -128,6 +128,59 @@ pub fn list_chat_threads(db: &Database, client_id: Option<&str>) -> Result<Vec<C
                 client_id: r.get(2)?,
                 created_at: r.get(3)?,
                 updated_at: r.get(4)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)
+    })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VaultThreadRecord {
+    pub id: String,
+    pub vault_id: String,
+    pub title: String,
+    pub file_ids: Vec<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+pub fn create_vault_thread(
+    db: &Database,
+    vault_id: &str,
+    first_prompt: &str,
+    file_ids: &[String],
+) -> Result<String, AppError> {
+    let id = Uuid::new_v4().to_string();
+    let now = Utc::now().to_rfc3339();
+    let title: String = first_prompt.trim().chars().take(72).collect();
+    let title = if title.is_empty() { "Чат по архиву".to_string() } else { title };
+    let scope_json = serde_json::to_string(file_ids)?;
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO chat_threads (id, title, client_id, vault_id, vault_file_ids_json, created_at, updated_at)
+             VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6)",
+            params![id, title, vault_id, scope_json, now, now],
+        )?;
+        Ok(())
+    })?;
+    Ok(id)
+}
+
+pub fn list_vault_threads(db: &Database, vault_id: &str) -> Result<Vec<VaultThreadRecord>, AppError> {
+    db.with_conn(|conn| {
+        let mut stmt = conn.prepare(
+            "SELECT id, vault_id, title, vault_file_ids_json, created_at, updated_at
+             FROM chat_threads WHERE vault_id = ?1 ORDER BY updated_at DESC LIMIT 100",
+        )?;
+        let rows = stmt.query_map([vault_id], |r| {
+            let scope_raw: String = r.get(3)?;
+            Ok(VaultThreadRecord {
+                id: r.get(0)?,
+                vault_id: r.get(1)?,
+                title: r.get(2)?,
+                file_ids: serde_json::from_str(&scope_raw).unwrap_or_default(),
+                created_at: r.get(4)?,
+                updated_at: r.get(5)?,
             })
         })?;
         rows.collect::<Result<Vec<_>, _>>().map_err(AppError::from)

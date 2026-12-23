@@ -1,9 +1,10 @@
 import { create } from "zustand";
 import { ipc } from "@/lib/ipc";
-import type { ChatThreadRecord, DocumentRecord, LawPeekRef } from "@/types/legal";
+import type { ChatThreadRecord, DocumentRecord, LawPeekRef, VaultPeekRef, VaultSubView } from "@/types/legal";
 
 export type AppRoute =
   | "chat"
+  | "vault"
   | "documents"
   | "editor"
   | "laws"
@@ -16,6 +17,7 @@ export interface NavEntry {
   activeDocId: string | null;
   activeThreadId: string | null;
   activeClientId: string | null;
+  activeVaultId: string | null;
   practiceArticleFilter: string | null;
 }
 
@@ -24,6 +26,7 @@ const INITIAL_NAV: NavEntry = {
   activeDocId: null,
   activeThreadId: null,
   activeClientId: null,
+  activeVaultId: null,
   practiceArticleFilter: null,
 };
 
@@ -33,6 +36,7 @@ function sameEntry(a: NavEntry, b: NavEntry): boolean {
     a.activeDocId === b.activeDocId &&
     a.activeThreadId === b.activeThreadId &&
     a.activeClientId === b.activeClientId &&
+    a.activeVaultId === b.activeVaultId &&
     a.practiceArticleFilter === b.practiceArticleFilter
   );
 }
@@ -43,6 +47,7 @@ function pushNav(state: AppState, next: Partial<NavEntry>): Partial<AppState> {
     activeDocId: next.activeDocId !== undefined ? next.activeDocId : state.activeDocId,
     activeThreadId: next.activeThreadId !== undefined ? next.activeThreadId : state.activeThreadId,
     activeClientId: next.activeClientId !== undefined ? next.activeClientId : state.activeClientId,
+    activeVaultId: next.activeVaultId !== undefined ? next.activeVaultId : state.activeVaultId,
     practiceArticleFilter:
       next.practiceArticleFilter !== undefined ? next.practiceArticleFilter : state.practiceArticleFilter,
   };
@@ -52,6 +57,7 @@ function pushNav(state: AppState, next: Partial<NavEntry>): Partial<AppState> {
     activeDocId: entry.activeDocId,
     activeThreadId: entry.activeThreadId,
     activeClientId: entry.activeClientId,
+    activeVaultId: entry.activeVaultId,
     practiceArticleFilter: entry.practiceArticleFilter,
   };
   if (current && sameEntry(current, entry)) return base;
@@ -68,7 +74,12 @@ export interface AppState {
   activeDocId: string | null;
   activeThreadId: string | null;
   activeClientId: string | null;
+  activeVaultId: string | null;
+  vaultSubView: VaultSubView;
+  activeVaultAnalysisId: string | null;
+  activeVaultThreadId: string | null;
   lawPeek: LawPeekRef | null;
+  vaultPeek: VaultPeekRef | null;
   practiceArticleFilter: string | null;
   pendingChatPrompt: string | null;
   editorInsertText: ((text: string) => void) | null;
@@ -86,8 +97,12 @@ export interface AppState {
   openDocument: (docId: string) => void;
   openThread: (threadId: string | null) => void;
   openClient: (clientId: string | null) => void;
+  openVault: (vaultId: string | null) => void;
+  setVaultSubView: (view: VaultSubView, ids?: { analysisId?: string | null; threadId?: string | null }) => void;
   openLawPeek: (ref: LawPeekRef) => void;
   closeLawPeek: () => void;
+  openVaultPeek: (ref: VaultPeekRef) => void;
+  closeVaultPeek: () => void;
   openPracticeForArticle: (articleQuery: string) => void;
   setPracticeArticleFilter: (articleQuery: string | null) => void;
   openChatWithPrompt: (prompt: string) => void;
@@ -108,7 +123,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeDocId: null,
   activeThreadId: null,
   activeClientId: null,
+  activeVaultId: null,
+  vaultSubView: "files",
+  activeVaultAnalysisId: null,
+  activeVaultThreadId: null,
   lawPeek: null,
+  vaultPeek: null,
   practiceArticleFilter: null,
   pendingChatPrompt: null,
   editorInsertText: null,
@@ -123,12 +143,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   goBack: () => set((s) => {
     if (s.navIndex <= 0) return s;
     const e = s.navHistory[s.navIndex - 1];
-    return { navIndex: s.navIndex - 1, activeRoute: e.route, activeDocId: e.activeDocId, activeThreadId: e.activeThreadId, activeClientId: e.activeClientId, practiceArticleFilter: e.practiceArticleFilter };
+    return { navIndex: s.navIndex - 1, activeRoute: e.route, activeDocId: e.activeDocId, activeThreadId: e.activeThreadId, activeClientId: e.activeClientId, activeVaultId: e.activeVaultId, practiceArticleFilter: e.practiceArticleFilter };
   }),
   goForward: () => set((s) => {
     if (s.navIndex >= s.navHistory.length - 1) return s;
     const e = s.navHistory[s.navIndex + 1];
-    return { navIndex: s.navIndex + 1, activeRoute: e.route, activeDocId: e.activeDocId, activeThreadId: e.activeThreadId, activeClientId: e.activeClientId, practiceArticleFilter: e.practiceArticleFilter };
+    return { navIndex: s.navIndex + 1, activeRoute: e.route, activeDocId: e.activeDocId, activeThreadId: e.activeThreadId, activeClientId: e.activeClientId, activeVaultId: e.activeVaultId, practiceArticleFilter: e.practiceArticleFilter };
   }),
 
   toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
@@ -136,8 +156,23 @@ export const useAppStore = create<AppState>((set, get) => ({
   openDocument: (docId) => set((s) => pushNav(s, { route: "editor", activeDocId: docId })),
   openThread: (threadId) => set((s) => pushNav(s, { route: "chat", activeThreadId: threadId })),
   openClient: (clientId) => set((s) => pushNav(s, { route: "clients", activeClientId: clientId })),
-  openLawPeek: (ref) => set({ lawPeek: ref }),
+  openVault: (vaultId) =>
+    set((s) => ({
+      ...pushNav(s, { route: "vault", activeVaultId: vaultId }),
+      vaultSubView: "files",
+      activeVaultAnalysisId: null,
+      activeVaultThreadId: null,
+    })),
+  setVaultSubView: (view, ids) =>
+    set((s) => ({
+      vaultSubView: view,
+      activeVaultAnalysisId: ids?.analysisId !== undefined ? ids.analysisId : s.activeVaultAnalysisId,
+      activeVaultThreadId: ids?.threadId !== undefined ? ids.threadId : s.activeVaultThreadId,
+    })),
+  openLawPeek: (ref) => set({ lawPeek: ref, vaultPeek: null }),
   closeLawPeek: () => set({ lawPeek: null }),
+  openVaultPeek: (ref) => set({ vaultPeek: ref, lawPeek: null }),
+  closeVaultPeek: () => set({ vaultPeek: null }),
   openPracticeForArticle: (articleQuery) =>
     set((s) => pushNav(s, { route: "practice", practiceArticleFilter: articleQuery })),
   setPracticeArticleFilter: (articleQuery) => set({ practiceArticleFilter: articleQuery }),

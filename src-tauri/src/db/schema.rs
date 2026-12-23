@@ -147,4 +147,66 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value_json TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS vaults (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    code TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    client_id TEXT REFERENCES clients(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS vault_folders (
+    id TEXT PRIMARY KEY,
+    vault_id TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_vault_folders_vault ON vault_folders(vault_id);
+
+CREATE TABLE IF NOT EXISTS vault_files (
+    id TEXT PRIMARY KEY,
+    vault_id TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+    folder_id TEXT REFERENCES vault_folders(id) ON DELETE SET NULL,
+    source_doc_id TEXT REFERENCES documents(id) ON DELETE SET NULL,
+    filename TEXT NOT NULL,
+    ext TEXT NOT NULL,
+    disk_path TEXT NOT NULL DEFAULT '',
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    doc_category TEXT NOT NULL DEFAULT 'case_material',
+    ocr_status TEXT NOT NULL DEFAULT 'ready',
+    page_count INTEGER NOT NULL DEFAULT 1,
+    needs_review INTEGER NOT NULL DEFAULT 0,
+    review_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_vault_files_vault ON vault_files(vault_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS vault_chunks (
+    id TEXT PRIMARY KEY,
+    vault_id TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+    file_id TEXT NOT NULL REFERENCES vault_files(id) ON DELETE CASCADE,
+    chunk_index INTEGER NOT NULL,
+    page_number INTEGER,
+    location_label TEXT NOT NULL,
+    content TEXT NOT NULL,
+    stemmed_text TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_vault_chunks_file ON vault_chunks(file_id, chunk_index);
+CREATE INDEX IF NOT EXISTS idx_vault_chunks_vault ON vault_chunks(vault_id);
+
+CREATE TABLE IF NOT EXISTS vault_analyses (
+    id TEXT PRIMARY KEY,
+    vault_id TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    scope_file_ids_json TEXT NOT NULL DEFAULT '[]',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_vault_analyses_vault ON vault_analyses(vault_id, updated_at);
 "#;

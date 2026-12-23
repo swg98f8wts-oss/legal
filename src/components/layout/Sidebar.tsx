@@ -1,7 +1,7 @@
 import type { ComponentType, SVGProps } from "react";
 import {
   Book, ChatBubbleEmpty, Group, Journal, Page, Search, Settings,
-  SidebarCollapse, SidebarExpand,
+  SidebarCollapse, SidebarExpand, Suitcase,
 } from "iconoir-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { SidebarRecents } from "@/components/layout/SidebarRecents";
@@ -15,6 +15,7 @@ interface NavItem {
 
 const PRIMARY_NAV: NavItem[] = [
   { route: "chat", label: "Агент", Icon: ChatBubbleEmpty },
+  { route: "vault", label: "ИИ-Архив", Icon: Suitcase },
   { route: "documents", label: "Документы", Icon: Page },
   { route: "laws", label: "Законы", Icon: Book },
   { route: "practice", label: "Практика", Icon: Journal },

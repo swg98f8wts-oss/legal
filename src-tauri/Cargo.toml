@@ -1,6 +1,6 @@
 [package]
 name = "legal"
-version = "0.5.1"
+version = "0.6.0"
 description = "Legal — Local-First Desktop LegalTech Workspace"
 authors = ["Legal"]
 edition = "2021"
@@ -33,3 +33,4 @@ uuid = { version = "1", features = ["v4"] }
 futures-util = "0.3"
 fontdb = "0.21"
 flate2 = "1"
+base64 = "0.22"

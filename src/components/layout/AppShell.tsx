@@ -12,6 +12,8 @@ import { DocumentEditor } from "@/features/editor/DocumentEditor";
 import { LawsView } from "@/features/laws/LawsView";
 import { PracticeView } from "@/features/practice/PracticeView";
 import { SettingsView } from "@/features/settings/SettingsView";
+import { VaultSourcePeekPanel } from "@/features/vault/VaultSourcePeekPanel";
+import { VaultView } from "@/features/vault/VaultView";
 import { ipc } from "@/lib/ipc";
 import { useAppStore } from "@/store/useAppStore";
 import { DEFAULT_UI_SCALE, subscribeSystemTheme, useThemeStore } from "@/store/useThemeStore";
@@ -94,6 +96,7 @@ export function AppShell() {
   function renderMainView() {
     switch (activeRoute) {
       case "chat": return <ChatView />;
+      case "vault": return <VaultView />;
       case "documents": return <DocumentsHub />;
       case "editor": return <DocumentEditor />;
       case "laws": return <LawsView />;
@@ -113,6 +116,7 @@ export function AppShell() {
         </main>
       </div>
       <LawPeekPanel />
+      <VaultSourcePeekPanel />
       <CommandPalette />
       <ConfirmDialogHost />
       <ToastHost />

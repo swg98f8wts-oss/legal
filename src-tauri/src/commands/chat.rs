@@ -202,6 +202,12 @@ pub fn global_search(state: State<'_, AppState>, query: String, limit: Option<i6
         for row in st.query_map(params![pat, lim], |r| {
             Ok(GlobalSearchHit { entity: "template".into(), id: r.get(0)?, title: r.get(1)?, subtitle: r.get(2)?, extra: None })
         })? { hits.push(row?); }
+
+        let mut st = conn.prepare("SELECT id, name, code FROM vaults WHERE name LIKE ?1 OR code LIKE ?1 ORDER BY updated_at DESC LIMIT ?2")?;
+        for row in st.query_map(params![pat, lim], |r| {
+            let code: String = r.get(2)?;
+            Ok(GlobalSearchHit { entity: "vault".into(), id: r.get(0)?, title: r.get(1)?, subtitle: if code.is_empty() { "ИИ-Архив".into() } else { code }, extra: None })
+        })? { hits.push(row?); }
         Ok(hits)
     })
 }

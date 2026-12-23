@@ -2205,8 +2205,9 @@ dependencies = [
 
 [[package]]
 name = "legal"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "docx-rs",
  "flate2",

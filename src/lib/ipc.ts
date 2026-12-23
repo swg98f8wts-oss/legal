@@ -1,5 +1,6 @@
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { invokeCommand, listenEvent } from "./ipc-core";
+import { vaultIpc } from "./vaultIpc";
 import type {
   AiConfig, AppSettings, ArticleDetail, ArticleSummary, AssistantTurn,
   ChatMessageRecord, ChatThreadRecord, CheckedCitation, ClientFileRecord,
@@ -137,6 +138,9 @@ export const ipc = {
     listenEvent<number>("corpus:ready", handler),
   onPracticeReady: (handler: (loadedCount: number) => void): Promise<UnlistenFn> =>
     listenEvent<number>("practice:ready", handler),
+
+  // Vault (ИИ-Архив)
+  ...vaultIpc,
 };
 
 export { IpcError, isTauriRuntime } from "./ipc-core";

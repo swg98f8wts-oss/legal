@@ -58,6 +58,7 @@ impl Database {
         self.with_conn(|conn| {
             conn.execute_batch(schema::CORE_TABLES_SQL)?;
             conn.execute_batch(schema_fts::FTS_SCHEMA_SQL)?;
+            ensure_chat_thread_vault_columns(conn)?;
             Ok(())
         })
     }
@@ -86,4 +87,29 @@ impl Database {
             .map_err(|_| AppError::Internal("Database mutex poisoned".to_string()))?;
         f(&mut guard)
     }
+}
+
+fn ensure_chat_thread_vault_columns(conn: &Connection) -> Result<(), AppError> {
+    let mut stmt = conn.prepare("PRAGMA table_info(chat_threads)")?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .collect();
+    if !cols.iter().any(|c| c == "vault_id") {
+        conn.execute(
+            "ALTER TABLE chat_threads ADD COLUMN vault_id TEXT REFERENCES vaults(id) ON DELETE CASCADE",
+            [],
+        )?;
+    }
+    if !cols.iter().any(|c| c == "vault_file_ids_json") {
+        conn.execute(
+            "ALTER TABLE chat_threads ADD COLUMN vault_file_ids_json TEXT NOT NULL DEFAULT '[]'",
+            [],
+        )?;
+    }
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_chat_threads_vault ON chat_threads(vault_id, updated_at)",
+        [],
+    )?;
+    Ok(())
 }

@@ -9,7 +9,7 @@ export function CommandPalette() {
   const {
     commandPaletteOpen: open,
     setCommandPaletteOpen: setOpen,
-    openDocument, openClient, openLawPeek, setRoute,
+    openDocument, openClient, openLawPeek, openVault, setRoute,
   } = useAppStore();
 
   const [query, setQuery] = useState("");
@@ -65,6 +65,8 @@ export function CommandPalette() {
       setRoute("practice");
     } else if (hit.entity === "template") {
       setRoute("documents");
+    } else if (hit.entity === "vault") {
+      openVault(hit.id);
     }
   }
 
