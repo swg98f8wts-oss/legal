@@ -1,4 +1,4 @@
-import { NavArrowLeft, Refresh } from "iconoir-react";
+import { Clock, NavArrowLeft, Refresh } from "iconoir-react";
 import { Button } from "@/components/ui/Button";
 import { PARTY_ROLES, type PartyRole } from "@/features/editor/AutoHeaderHelper";
 import { CitationCheckBadge } from "@/features/editor/CitationCheckBadge";
@@ -15,6 +15,7 @@ interface EditorTopBarProps {
   role: PartyRole;
   onRoleChange: (role: PartyRole) => void;
   onUpdateHeader: () => void;
+  onOpenVersions?: () => void;
   citations: CheckedCitation[];
   onOpenCitation: (ref: LawPeekRef) => void;
   saveStatus: SaveStatus;
@@ -37,6 +38,7 @@ export function EditorTopBar({
   role,
   onRoleChange,
   onUpdateHeader,
+  onOpenVersions,
   citations,
   onOpenCitation,
   saveStatus,
@@ -91,6 +93,13 @@ export function EditorTopBar({
           <Refresh width={13} height={13} strokeWidth={1.5} />
           <span>Обновить шапку</span>
         </Button>
+
+        {onOpenVersions && (
+          <Button size="sm" variant="ghost" onClick={onOpenVersions} aria-label="История версий">
+            <Clock width={13} height={13} strokeWidth={1.5} />
+            <span>История</span>
+          </Button>
+        )}
 
         <CitationCheckBadge citations={citations} onOpenCitation={onOpenCitation} />
 

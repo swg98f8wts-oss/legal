@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Check, Plus, Xmark } from "iconoir-react";
 import type { SpellTypoHit } from "@/features/editor/extensions/RussianSpellcheckExtension";
 import { getRussianSuggestions } from "@/features/editor/spellcheckEngine";
@@ -19,7 +20,10 @@ export function SpellPopover({ hit, onReplace, onAddToDict, onClose }: SpellPopo
     const onMouseDown = (e: MouseEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) onClose();
     };
-    const onScroll = () => onClose();
+    const onScroll = (e: Event) => {
+      if (popoverRef.current && e.target instanceof Node && popoverRef.current.contains(e.target)) return;
+      onClose();
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("scroll", onScroll, true);
@@ -33,7 +37,7 @@ export function SpellPopover({ hit, onReplace, onAddToDict, onClose }: SpellPopo
   const left = Math.min(Math.max(12, hit.x), (typeof window !== "undefined" ? window.innerWidth : 900) - 230);
   const top = Math.min(hit.y, (typeof window !== "undefined" ? window.innerHeight : 700) - 220);
 
-  return (
+  const content = (
     <div
       ref={popoverRef}
       role="menu"
@@ -43,7 +47,13 @@ export function SpellPopover({ hit, onReplace, onAddToDict, onClose }: SpellPopo
     >
       <div className="flex items-center justify-between px-2 py-1 text-[11px] text-[var(--text-muted)]">
         <span className="truncate">«{hit.word}»</span>
-        <button type="button" onClick={onClose} aria-label="Закрыть" className="cursor-pointer hover:text-[var(--text-primary)]">
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onClose}
+          aria-label="Закрыть"
+          className="cursor-pointer hover:text-[var(--text-primary)]"
+        >
           <Xmark width={12} height={12} strokeWidth={1.5} />
         </button>
       </div>
@@ -54,6 +64,7 @@ export function SpellPopover({ hit, onReplace, onAddToDict, onClose }: SpellPopo
             <button
               key={sug}
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => onReplace(sug)}
               className="flex w-full cursor-pointer items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
             >
@@ -69,6 +80,7 @@ export function SpellPopover({ hit, onReplace, onAddToDict, onClose }: SpellPopo
       <div className="my-1 border-t border-[var(--border-hairline)]" />
       <button
         type="button"
+        onMouseDown={(e) => e.preventDefault()}
         onClick={() => onAddToDict(hit.word)}
         className="flex w-full cursor-pointer items-center gap-1.5 rounded-[6px] px-2.5 py-1.5 text-left text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
       >
@@ -77,4 +89,6 @@ export function SpellPopover({ hit, onReplace, onAddToDict, onClose }: SpellPopo
       </button>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(content, document.body) : content;
 }

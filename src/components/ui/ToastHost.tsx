@@ -10,7 +10,7 @@ export function ToastHost() {
   return (
     <div
       aria-live="polite"
-      className="no-print pointer-events-none fixed right-5 bottom-5 z-50 flex flex-col items-end gap-2"
+      className="no-print pointer-events-none fixed top-14 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2"
     >
       {items.map((item) => (
         <div

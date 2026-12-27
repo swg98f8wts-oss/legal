@@ -152,7 +152,11 @@ export function detectActivePresetId(ai: AiConfig): string {
   if (url.includes("api.deepseek.com")) return "deepseek";
   if (url.includes("openrouter.ai")) return "openrouter";
   if (url.includes("11434")) return "ollama";
-  if (url.includes("api.openai.com") || url === "") return "openai";
+  if (url.includes("api.openai.com")) return "openai";
+  if (url === "") {
+    const m = (ai.model || "").trim().toLowerCase();
+    return m.startsWith("gpt-") || m.startsWith("o1") || m.startsWith("o3") || m.startsWith("o4") ? "openai" : "custom";
+  }
   return "custom";
 }
 
@@ -160,10 +164,11 @@ export function getPresetById(id: string): AiPresetDefinition {
   return AI_PRESETS.find((p) => p.id === id) ?? AI_PRESETS[1];
 }
 
-export function switchAiPreset(current: AiConfig, nextPresetId: string): AiConfig {
-  const prevId = detectActivePresetId(current);
+export function switchAiPreset(current: AiConfig, nextPresetId: string, explicitPrevId?: string): AiConfig {
+  const prevId = explicitPrevId || detectActivePresetId(current);
   const profiles: Record<string, SavedProviderProfile> = { ...(current.saved_profiles ?? {}) };
-  if (prevId !== "local_demo") {
+  const hasPrevData = Boolean(current.base_url.trim() || current.api_key.trim() || current.model.trim());
+  if (prevId !== "local_demo" && hasPrevData) {
     profiles[prevId] = {
       base_url: current.base_url,
       api_key: current.api_key,
@@ -190,9 +195,9 @@ export function switchAiPreset(current: AiConfig, nextPresetId: string): AiConfi
     ...current,
     mode: "openai",
     provider: preset.provider,
-    base_url: restored?.base_url ?? preset.defaultBaseUrl,
+    base_url: restored?.base_url?.trim() ? restored.base_url : preset.defaultBaseUrl,
     api_key: restored?.api_key ?? "",
-    model: restored?.model ?? preset.defaultModel,
+    model: restored?.model?.trim() ? restored.model : preset.defaultModel,
     gigachat_scope: restored?.gigachat_scope ?? current.gigachat_scope ?? DEFAULT_GIGACHAT_SCOPE,
     gigachat_oauth_url: restored?.gigachat_oauth_url ?? current.gigachat_oauth_url ?? DEFAULT_GIGACHAT_OAUTH_URL,
     allow_insecure_tls: restored?.allow_insecure_tls ?? current.allow_insecure_tls ?? false,

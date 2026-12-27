@@ -92,4 +92,28 @@ describe("SettingsAiSection (Multi-Provider & Hybrid Web Search)", () => {
       yandex_folder_id: "b1g-folder",
     });
   });
+
+  it("does not clobber OpenAI defaults when switching custom -> local_demo -> openai (P1-5)", () => {
+    render(
+      <Harness
+        initial={{
+          mode: "local_demo",
+          provider: "local_demo",
+          base_url: "",
+          api_key: "",
+          model: "",
+        }}
+      />,
+    );
+
+    const providerSelect = screen.getByLabelText("Провайдер ИИ") as HTMLSelectElement;
+    fireEvent.change(providerSelect, { target: { value: "custom" } });
+    expect((screen.getByLabelText("Base URL ИИ") as HTMLInputElement).value).toBe("");
+
+    fireEvent.change(providerSelect, { target: { value: "local_demo" } });
+    fireEvent.change(providerSelect, { target: { value: "openai" } });
+
+    expect((screen.getByLabelText("Base URL ИИ") as HTMLInputElement).value).toBe("https://api.openai.com/v1");
+    expect((screen.getByLabelText("Модель") as HTMLInputElement).value).toBe("gpt-4o");
+  });
 });

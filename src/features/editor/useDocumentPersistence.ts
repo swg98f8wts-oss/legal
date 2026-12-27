@@ -30,6 +30,7 @@ export function useDocumentPersistence(
 
   const docMetaRef = useRef<DocumentRecord | null>(null);
   const docIdRef = useRef<string | null>(activeDocId);
+  const loadGenRef = useRef(0);
   const titleRef = useRef(title);
   const clientIdRef = useRef(clientId);
   const docTypeRef = useRef("other");
@@ -49,30 +50,37 @@ export function useDocumentPersistence(
   }, []);
 
   const runCitationCheck = useCallback((text: string) => {
-    void ipc.checkDocumentCitations(text).then(setCitations).catch(() => {});
+    const gen = loadGenRef.current;
+    void ipc.checkDocumentCitations(text).then((items) => {
+      if (loadGenRef.current === gen) setCitations(items);
+    }).catch(() => {});
   }, []);
 
   const flushSave = useCallback(async () => {
     if (!editor || !dirtyRef.current) return;
     dirtyRef.current = false;
-    setSaveStatus("saving");
+    const genAtStart = loadGenRef.current;
     const meta = docMetaRef.current;
+    const payload = {
+      id: docIdRef.current,
+      title: titleRef.current.trim() || "Без названия",
+      doc_type: docTypeRef.current,
+      client_id: clientIdRef.current || null,
+      content_json: JSON.stringify(editor.getJSON()),
+      claim_amount_kopecks: meta?.claim_amount_kopecks ?? null,
+      state_duty_kopecks: meta?.state_duty_kopecks ?? null,
+      court_type: meta?.court_type ?? null,
+    };
+    setSaveStatus("saving");
     try {
-      const saved = await ipc.saveDocument({
-        id: docIdRef.current,
-        title: titleRef.current.trim() || "Без названия",
-        doc_type: docTypeRef.current,
-        client_id: clientIdRef.current || null,
-        content_json: JSON.stringify(editor.getJSON()),
-        claim_amount_kopecks: meta?.claim_amount_kopecks ?? null,
-        state_duty_kopecks: meta?.state_duty_kopecks ?? null,
-        court_type: meta?.court_type ?? null,
-      });
+      const saved = await ipc.saveDocument(payload);
+      void onRecentsRef.current();
+      if (loadGenRef.current !== genAtStart) return;
       docIdRef.current = saved.id;
       docMetaRef.current = saved;
-      setSaveStatus("saved");
-      void onRecentsRef.current();
+      if (!dirtyRef.current) setSaveStatus("saved");
     } catch {
+      if (loadGenRef.current !== genAtStart) return;
       dirtyRef.current = true;
       setSaveStatus("error");
     }
@@ -103,6 +111,7 @@ export function useDocumentPersistence(
   useEffect(() => {
     if (!editor) return;
     let cancelled = false;
+    loadGenRef.current += 1;
     docIdRef.current = activeDocId;
     dirtyRef.current = false;
 

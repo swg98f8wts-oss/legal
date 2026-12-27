@@ -58,19 +58,21 @@ export function PravoSyncTab({ onImported }: PravoSyncTabProps) {
 
   async function handleImportAct() {
     setStatusMsg(null); setErrorMsg(null);
-    const selected = await dialogOpen({
-      multiple: false,
-      filters: [{ name: "Правовые акты", extensions: ["json", "txt", "md"] }],
-    });
-    if (typeof selected !== "string" || !selected) return;
     setImporting(true);
     try {
+      const selected = await dialogOpen({
+        multiple: false,
+        filters: [{ name: "Правовые акты", extensions: ["json", "txt", "md"] }],
+      });
+      if (typeof selected !== "string" || !selected) return;
       const report = await ipc.importLocalLaw(selected);
       setStatusMsg(`Импортирован акт (${report.code_id}): добавлено статей — ${report.articles_imported}.`);
       toast(`Акт импортирован: ${report.articles_imported} ст.`);
       onImported();
     } catch (err) {
-      setErrorMsg(formatError(err, "Не удалось импортировать файл правового акта."));
+      const msg = formatError(err, "Не удалось импортировать файл правового акта.");
+      setErrorMsg(msg);
+      toast(msg, "danger");
     } finally {
       setImporting(false);
     }

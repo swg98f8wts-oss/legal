@@ -132,13 +132,35 @@
 .tiptap-a4 .ProseMirror ol[data-list-style="roman"] ol { list-style-type: upper-alpha; }
 .tiptap-a4 .ProseMirror ol[data-list-style="roman"] ol ol { list-style-type: decimal; }
 
-.tiptap-a4 .ProseMirror table { border-collapse: collapse; width: 100%; margin-bottom: 10pt; font-size: 10.5pt; }
+.tiptap-a4 .ProseMirror table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  max-width: 100%;
+  margin-bottom: 10pt;
+  font-size: 10.5pt;
+}
 .tiptap-a4 .ProseMirror th, .tiptap-a4 .ProseMirror td {
+  position: relative;
   border: 1px solid var(--paper-border, var(--border-hairline));
   padding: 5pt 7pt;
   vertical-align: top;
+  min-width: 36px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .tiptap-a4 .ProseMirror th { background-color: var(--paper-surface, var(--bg-surface)); font-weight: 700; }
+.tiptap-a4 .ProseMirror .column-resize-handle {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  bottom: -2px;
+  width: 4px;
+  background-color: var(--text-muted);
+  opacity: 0.35;
+  cursor: col-resize;
+  z-index: 20;
+}
 
 /* Safety net if user invokes browser Ctrl+P directly */
 @page { size: A4 portrait; margin: 0; }

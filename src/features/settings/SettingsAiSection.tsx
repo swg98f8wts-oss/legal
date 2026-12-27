@@ -76,7 +76,7 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
             const nextId = e.target.value;
             setCustomSelected(nextId === "custom");
             setTestResult(null);
-            onChange(switchAiPreset(ai, nextId));
+            onChange(switchAiPreset(ai, nextId, presetId));
             onSave(true);
           }}
           className="h-8 w-full cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[13px] font-normal text-[var(--text-primary)] focus:border-[var(--text-primary)] focus:outline-none"

@@ -35,6 +35,7 @@ import { SpellPopover } from "@/features/editor/SpellPopover";
 import { buildAutoVarMap, replaceTemplateVarsInDoc, TemplateVarsBar } from "@/features/editor/TemplateVarsBar";
 import { parseContentJson, useDocumentPersistence } from "@/features/editor/useDocumentPersistence";
 import { useEditorMetrics } from "@/features/editor/useEditorMetrics";
+import { VersionHistoryModal } from "@/features/editor/VersionHistoryModal";
 import { ipc } from "@/lib/ipc";
 import { useAppStore } from "@/store/useAppStore";
 import { useThemeStore } from "@/store/useThemeStore";
@@ -54,12 +55,18 @@ export function DocumentEditor() {
   const [margins, setMargins] = useState<PageMargins>(DEFAULT_MARGINS);
   const [headerFooter, setHeaderFooter] = useState<HeaderFooterConfig>(DEFAULT_HEADER_FOOTER);
   const [hfZone, setHfZone] = useState<"header" | "footer" | null>(null);
-  const [modal, setModal] = useState<"paragraph" | "margins" | "datetime" | null>(null);
+  const [modal, setModal] = useState<"paragraph" | "margins" | "datetime" | "versions" | null>(null);
   const [spellEnabled, setSpellEnabled] = useState(true);
   const [spellHit, setSpellHit] = useState<SpellTypoHit | null>(null);
   const [calcOpen, setCalcOpen] = useState(false);
   const [docAiOpen, setDocAiOpen] = useState(false);
+  const [docAiMounted, setDocAiMounted] = useState(false);
   const scrollWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setDocAiMounted(false);
+    setDocAiOpen(false);
+  }, [activeDocId]);
 
   const editor = useEditor({
     editorProps: { attributes: { spellcheck: "true", lang: "ru" } },
@@ -190,8 +197,8 @@ export function DocumentEditor() {
 
   return (
     <div className="print-flow flex h-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
-      <EditorTopBar title={persist.title} onTitleChange={(v) => { persist.setTitle(v); persist.scheduleSave(); }} clients={persist.clients} clientId={persist.clientId} onClientChange={handleClientChange} role={role} onRoleChange={setRole} onUpdateHeader={handleUpdateHeader} citations={persist.citations} onOpenCitation={openLawPeek} saveStatus={persist.saveStatus} onBack={() => { void persist.flushSave(); setRoute("documents"); }} />
-      <EditorToolbar editor={editor} sheetFont={sheetFont} onChangeSheetFont={setSheetFont} slashOpen={metrics.slashOpen} onToggleSlash={() => { metrics.setSlashOpen((v) => !v); setCalcOpen(false); }} onInsertSlashBlock={handleInsertSlashBlock} calcOpen={calcOpen} onToggleCalc={() => { setCalcOpen((v) => !v); metrics.setSlashOpen(false); }} onInsertDuty={handleInsertDuty} onInsertPenaltyTable={handleInsertPenaltyTable} findOpen={metrics.findOpen} onToggleFind={() => metrics.setFindOpen((v) => !v)} onOpenParagraph={() => setModal("paragraph")} onOpenMargins={() => setModal("margins")} onOpenDateTime={() => setModal("datetime")} headerFooterOpen={hfZone !== null} onToggleHeaderFooter={() => setHfZone((z) => (z ? null : "header"))} docAiOpen={docAiOpen} onToggleDocAi={() => setDocAiOpen((v) => !v)} onImportDocx={() => editor && void runDocxAction(() => importDocxIntoEditor(editor), "Ошибка импорта .docx", true)} onExportDocx={() => void persist.flushSave().then(() => runDocxAction(() => exportEditorToDocx(persist.docIdRef.current, persist.title), "Ошибка экспорта .docx"))} onPrint={handlePrint} />
+      <EditorTopBar title={persist.title} onTitleChange={(v) => { persist.setTitle(v); persist.scheduleSave(); }} clients={persist.clients} clientId={persist.clientId} onClientChange={handleClientChange} role={role} onRoleChange={setRole} onUpdateHeader={handleUpdateHeader} onOpenVersions={() => { void persist.flushSave().then(() => setModal("versions")); }} citations={persist.citations} onOpenCitation={openLawPeek} saveStatus={persist.saveStatus} onBack={() => { void persist.flushSave(); setRoute("documents"); }} />
+      <EditorToolbar editor={editor} sheetFont={sheetFont} onChangeSheetFont={setSheetFont} slashOpen={metrics.slashOpen} onToggleSlash={() => { metrics.setSlashOpen((v) => !v); setCalcOpen(false); }} onInsertSlashBlock={handleInsertSlashBlock} calcOpen={calcOpen} onToggleCalc={() => { setCalcOpen((v) => !v); metrics.setSlashOpen(false); }} onInsertDuty={handleInsertDuty} onInsertPenaltyTable={handleInsertPenaltyTable} findOpen={metrics.findOpen} onToggleFind={() => metrics.setFindOpen((v) => !v)} onOpenParagraph={() => setModal("paragraph")} onOpenMargins={() => setModal("margins")} onOpenDateTime={() => setModal("datetime")} headerFooterOpen={hfZone !== null} onToggleHeaderFooter={() => setHfZone((z) => (z ? null : "header"))} docAiOpen={docAiOpen} onToggleDocAi={() => { setDocAiMounted(true); setDocAiOpen((v) => !v); }} onImportDocx={() => editor && void runDocxAction(() => importDocxIntoEditor(editor), "Ошибка импорта .docx", true)} onExportDocx={() => void persist.flushSave().then(() => runDocxAction(() => exportEditorToDocx(persist.docIdRef.current, persist.title), "Ошибка экспорта .docx"))} onPrint={handlePrint} />
       <TemplateVarsBar vars={metrics.templateVars} client={activeClient} lawyer={persist.lawyer} onApply={(vals) => applyVars(vals, "Поля шаблона заполнены")} />
       {hfZone && <HeaderFooterBar config={headerFooter} focusZone={hfZone} onChange={setHeaderFooter} onClose={() => setHfZone(null)} />}
       {metrics.findOpen && editor && <FindReplaceBar editor={editor} onClose={() => metrics.setFindOpen(false)} />}
@@ -202,8 +209,10 @@ export function DocumentEditor() {
             <EditorContent editor={editor} />
           </A4PageSurface>
         </div>
-        {docAiOpen && editor && (
-          <DocAiPanel docId={persist.docIdRef.current} docTitle={persist.title} clientId={persist.clientId || null} getDocumentText={() => editor.getText()} selectedText={metrics.selectedText} onApplyAgentEdit={(edit) => { const snap = applyAgentEditToEditor(editor, edit); persist.scheduleSave(); persist.runCitationCheck(editor.getText()); return snap; }} onRestoreSnapshot={(snap) => { editor.commands.setContent(snap, true); persist.scheduleSave(); }} onReloadDoc={handleReloadDoc} onInsertText={(text) => { editor.chain().focus().insertContent(`\n${text}`).run(); persist.scheduleSave(); }} onReplaceSelection={(text) => { editor.chain().focus().insertContent(text).run(); persist.scheduleSave(); }} onOpenCitation={openLawPeek} onClose={() => setDocAiOpen(false)} />
+        {docAiMounted && editor && (
+          <div className={docAiOpen ? "flex h-full shrink-0" : "hidden"}>
+            <DocAiPanel key={activeDocId ?? "new"} docId={persist.docIdRef.current} docTitle={persist.title} clientId={persist.clientId || null} getDocumentText={() => editor.getText()} selectedText={metrics.selectedText} onApplyAgentEdit={(edit) => { const snap = applyAgentEditToEditor(editor, edit); persist.scheduleSave(); persist.runCitationCheck(editor.getText()); return snap; }} onRestoreSnapshot={(snap) => { editor.commands.setContent(snap, true); persist.scheduleSave(); }} onReloadDoc={handleReloadDoc} onInsertText={(text) => { editor.chain().focus().insertContent(`\n${text}`).run(); persist.scheduleSave(); }} onReplaceSelection={(text) => { editor.chain().focus().insertContent(text).run(); persist.scheduleSave(); }} onOpenCitation={openLawPeek} onClose={() => setDocAiOpen(false)} />
+          </div>
         )}
       </div>
 
@@ -211,6 +220,19 @@ export function DocumentEditor() {
       {modal === "paragraph" && editor && <ParagraphModal editor={editor} onClose={() => setModal(null)} />}
       {modal === "margins" && <MarginsModal value={margins} onApply={(m) => { setMargins(m); toast("Поля страницы обновлены"); }} onClose={() => setModal(null)} />}
       {modal === "datetime" && editor && <DateTimeModal onInsert={(s) => { editor.chain().focus().insertContent(s).run(); persist.scheduleSave(); }} onClose={() => setModal(null)} />}
+      {modal === "versions" && editor && (
+        <VersionHistoryModal
+          docId={persist.docIdRef.current}
+          onRestored={(doc) => {
+            persist.patchDocMeta(doc);
+            persist.setTitle(doc.title);
+            editor.commands.setContent(parseContentJson(doc.content_json), false);
+            persist.runCitationCheck(editor.getText());
+            void refreshRecents();
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
       {spellHit && editor && <SpellPopover hit={spellHit} onReplace={(rep) => { editor.chain().focus().insertContentAt({ from: spellHit.from, to: spellHit.to }, rep).run(); setSpellHit(null); persist.scheduleSave(); }} onAddToDict={(w) => { addWordToPersonalDict(w); refreshSpellcheck(editor, spellEnabled); setSpellHit(null); toast(`Слово «${w}» добавлено в словарь`); }} onClose={() => setSpellHit(null)} />}
     </div>
   );

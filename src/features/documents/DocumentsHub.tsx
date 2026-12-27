@@ -37,6 +37,14 @@ export function DocumentsHub() {
     void loadAll().catch(() => {});
   }, [loadAll]);
 
+  function formatErr(e: unknown, fallback: string): string {
+    if (typeof e === "string" && e.trim()) return e;
+    if (e && typeof e === "object" && "message" in e && typeof e.message === "string" && e.message.trim()) {
+      return e.message;
+    }
+    return fallback;
+  }
+
   async function handleNewDocument() {
     setError(null);
     setQuickBusy("blank");
@@ -48,6 +56,10 @@ export function DocumentsHub() {
       });
       await refreshRecents();
       openDocument(created.id);
+    } catch (e) {
+      const msg = formatErr(e, "Не удалось создать документ");
+      setError(msg);
+      toast(msg, "danger");
     } finally {
       setQuickBusy(null);
     }
@@ -62,7 +74,9 @@ export function DocumentsHub() {
       toast(`Создан документ по шаблону «${tpl.name}»`);
       openDocument(created.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось создать документ из шаблона");
+      const msg = formatErr(e, "Не удалось создать документ из шаблона");
+      setError(msg);
+      toast(msg, "danger");
     } finally {
       setQuickBusy(null);
     }
@@ -70,30 +84,46 @@ export function DocumentsHub() {
 
   async function handleImportDocx() {
     setError(null);
-    const selected = await dialogOpen({ multiple: false, filters: [{ name: "Word", extensions: ["docx"] }] });
-    if (!selected || typeof selected !== "string") return;
     try {
+      const selected = await dialogOpen({ multiple: false, filters: [{ name: "Word", extensions: ["docx"] }] });
+      if (!selected || typeof selected !== "string") return;
       const content = await ipc.importDocx(selected);
       const base = selected.split(/[\\/]/).pop()?.replace(/\.docx$/i, "") || "Импортированный документ";
       const created = await ipc.saveDocument({ title: base, doc_type: "other", content_json: JSON.stringify(content) });
       await refreshRecents();
       openDocument(created.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось импортировать .docx");
+      const msg = formatErr(e, "Не удалось импортировать .docx");
+      setError(msg);
+      toast(msg, "danger");
     }
   }
 
   async function handleAssignClient(docId: string, clientId: string) {
-    await ipc.assignDocumentClient(docId, clientId || null);
-    await loadAll();
+    setError(null);
+    try {
+      await ipc.assignDocumentClient(docId, clientId || null);
+      await loadAll();
+    } catch (e) {
+      const msg = formatErr(e, "Не удалось привязать доверителя");
+      setError(msg);
+      toast(msg, "danger");
+    }
   }
 
   async function handleDelete(docId: string) {
+    setError(null);
     const ok = await confirmDelete("Удалить документ?", "Вы уверены, что хотите удалить этот документ?");
     if (!ok) return;
-    await ipc.deleteDocument(docId);
-    await Promise.all([loadAll(), refreshRecents()]);
-    toast("Документ удалён");
+    try {
+      await ipc.deleteDocument(docId);
+      await Promise.all([loadAll(), refreshRecents()]);
+      toast("Документ удалён");
+    } catch (e) {
+      const msg = formatErr(e, "Не удалось удалить документ");
+      setError(msg);
+      toast(msg, "danger");
+    }
   }
 
   return (

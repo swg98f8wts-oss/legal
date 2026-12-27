@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { Xmark } from "iconoir-react";
+import { toast } from "@/store/useToastStore";
 import type { ClientRecord, DocumentRecord } from "@/types/legal";
+
+function errText(err: unknown, fallback: string): string {
+  if (typeof err === "string" && err.trim()) return err;
+  if (err && typeof err === "object" && "message" in err && typeof err.message === "string" && err.message.trim()) {
+    return err.message;
+  }
+  return fallback;
+}
 
 interface CreateVaultModalProps {
   clients: ClientRecord[];
@@ -13,14 +22,20 @@ export function CreateVaultModal({ clients, onSubmit, onClose }: CreateVaultModa
   const [code, setCode] = useState("");
   const [clientId, setClientId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim() || busy) return;
     setBusy(true);
+    setError(null);
     try {
       await onSubmit({ name: name.trim(), code: code.trim(), description: "", client_id: clientId || null });
       onClose();
+    } catch (err) {
+      const msg = errText(err, "Не удалось создать архив");
+      setError(msg);
+      toast(msg, "danger");
     } finally {
       setBusy(false);
     }
@@ -77,6 +92,8 @@ export function CreateVaultModal({ clients, onSubmit, onClose }: CreateVaultModa
           </div>
         </div>
 
+        {error && <p className="mt-3 text-[12px] text-[var(--status-danger)]">{error}</p>}
+
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="h-8 cursor-pointer rounded-[4px] border border-[var(--border-hairline)] px-3 text-[13px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
             Отмена
@@ -120,7 +137,17 @@ export function AttachLegalDocModal({ docs, onSelect, onClose }: AttachLegalDocM
               key={d.id}
               type="button"
               disabled={busyId !== null}
-              onClick={async () => { setBusyId(d.id); try { await onSelect(d.id); onClose(); } finally { setBusyId(null); } }}
+              onClick={async () => {
+                setBusyId(d.id);
+                try {
+                  await onSelect(d.id);
+                  onClose();
+                } catch (err) {
+                  toast(errText(err, "Не удалось добавить документ в архив"), "danger");
+                } finally {
+                  setBusyId(null);
+                }
+              }}
               className="flex w-full cursor-pointer items-center justify-between rounded-[4px] px-3 py-2 text-left text-[13px] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-50"
             >
               <span className="truncate font-medium">{d.title}</span>
@@ -144,14 +171,20 @@ export function DraftFromVaultModal({ scopeCount, onDraft, onClose }: DraftFromV
   const [title, setTitle] = useState("Правовая справка по материалам дела");
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || busy) return;
     setBusy(true);
+    setError(null);
     try {
       await onDraft({ docType, title: title.trim(), instruction: instruction.trim() });
       onClose();
+    } catch (err) {
+      const msg = errText(err, "Не удалось создать документ по архиву");
+      setError(msg);
+      toast(msg, "danger");
     } finally {
       setBusy(false);
     }
@@ -192,6 +225,7 @@ export function DraftFromVaultModal({ scopeCount, onDraft, onClose }: DraftFromV
             <textarea rows={3} value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder="Напр.: Обобщи судебные акты по пропуску срока давности и сформулируй позицию истца" className="w-full rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5 text-[13px] text-[var(--text-primary)]" />
           </div>
         </div>
+        {error && <p className="mt-3 text-[12px] text-[var(--status-danger)]">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="h-8 cursor-pointer rounded-[4px] border border-[var(--border-hairline)] px-3 text-[13px] text-[var(--text-secondary)]">Отмена</button>
           <button type="submit" disabled={!title.trim() || busy} className="h-8 cursor-pointer rounded-[4px] bg-[var(--btn-primary-bg)] px-3.5 text-[13px] font-medium text-[var(--btn-primary-fg)] disabled:opacity-40">
