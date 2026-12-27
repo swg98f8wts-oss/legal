@@ -79,6 +79,7 @@ interface TemplateVarsBarProps {
 export function TemplateVarsBar({ vars, client, lawyer, onApply }: TemplateVarsBarProps) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
 
   if (vars.length === 0) return null;
 
@@ -86,8 +87,32 @@ export function TemplateVarsBar({ vars, client, lawyer, onApply }: TemplateVarsB
   const autoMatches = vars.filter((v) => Boolean(autoMap[v]));
 
   function openForm() {
+    setError(null);
     setDraft({ ...autoMap, ...draft });
     setOpen(true);
+  }
+
+  function handleApplyDraft() {
+    const filled: Record<string, string> = {};
+    for (const key of vars) {
+      const raw = (draft[key] ?? "").trim();
+      if (!raw) continue;
+      if (key === "claim.amount" || key === "state_duty") {
+        const num = Number(raw.replace(/\s+/g, "").replace(",", "."));
+        if (!Number.isFinite(num) || num < 0) {
+          setError(`Поле «${VAR_LABELS[key] || key}» должно содержать неотрицательное число`);
+          return;
+        }
+      }
+      filled[key] = raw;
+    }
+    if (Object.keys(filled).length === 0) {
+      setError("Заполните хотя бы одно поле шаблона");
+      return;
+    }
+    setError(null);
+    onApply(filled);
+    setOpen(false);
   }
 
   return (
@@ -130,14 +155,15 @@ export function TemplateVarsBar({ vars, client, lawyer, onApply }: TemplateVarsB
               />
             </label>
           ))}
+          {error && <p className="col-span-full text-[12px] text-[var(--status-danger)]">{error}</p>}
           <div className="col-span-full flex items-center justify-end gap-2 pt-1">
-            <button type="button" onClick={() => setOpen(false)} className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[4px] px-2.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
+            <button type="button" onClick={() => { setError(null); setOpen(false); }} className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[4px] px-2.5 text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]">
               <Xmark width={13} height={13} strokeWidth={1.5} />
               <span>Отмена</span>
             </button>
             <button
               type="button"
-              onClick={() => { onApply(draft); setOpen(false); }}
+              onClick={handleApplyDraft}
               className="h-7 cursor-pointer rounded-[4px] bg-[var(--btn-primary-bg)] px-3 text-[12px] font-medium text-[var(--btn-primary-fg)] hover:opacity-90"
             >
               Применить ко всему документу

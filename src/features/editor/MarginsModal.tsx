@@ -17,7 +17,7 @@ export const DEFAULT_MARGINS: PageMargins = {
 
 const PRESETS: Array<{ label: string; sub: string; margins: PageMargins }> = [
   { label: "ГОСТ РФ (Суды)", sub: "В: 20  Н: 20  Л: 30  П: 15 мм", margins: { topMm: 20, rightMm: 15, bottomMm: 20, leftMm: 30 } },
-  { label: "Обычные Word", sub: "В: 20  Н: 20  Л: 30  П: 15 мм", margins: { topMm: 20, rightMm: 15, bottomMm: 20, leftMm: 30 } },
+  { label: "Обычные Word", sub: "Все поля 25,4 мм (1 дюйм)", margins: { topMm: 25.4, rightMm: 25.4, bottomMm: 25.4, leftMm: 25.4 } },
   { label: "Узкие", sub: "Все поля 12,7 мм", margins: { topMm: 12.7, rightMm: 12.7, bottomMm: 12.7, leftMm: 12.7 } },
   { label: "Широкие", sub: "В/Н: 25  Л/П: 50 мм", margins: { topMm: 25, rightMm: 50, bottomMm: 25, leftMm: 50 } },
 ];

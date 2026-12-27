@@ -21,6 +21,13 @@ export function LawPeekPanel() {
 
   useEffect(() => {
     if (!lawPeek) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeLawPeek(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lawPeek, closeLawPeek]);
+
+  useEffect(() => {
+    if (!lawPeek) return;
     let cancelled = false;
     setTab("norm");
     setLoading(true);
@@ -80,7 +87,7 @@ export function LawPeekPanel() {
   return (
     <aside
       aria-label="Просмотр нормы права"
-      className="anim-panel-right no-print flex h-full w-[380px] shrink-0 flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)]"
+      className="anim-panel-right no-print flex h-full w-[380px] max-w-[42vw] shrink-0 flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)]"
     >
       <div className="flex items-start justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
         <div className="min-w-0">

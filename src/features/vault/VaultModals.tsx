@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Xmark } from "iconoir-react";
 import { toast } from "@/store/useToastStore";
 import type { ClientRecord, DocumentRecord } from "@/types/legal";
@@ -23,6 +23,12 @@ export function CreateVaultModal({ clients, onSubmit, onClose }: CreateVaultModa
   const [clientId, setClientId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -115,6 +121,11 @@ interface AttachLegalDocModalProps {
 
 export function AttachLegalDocModal({ docs, onSelect, onClose }: AttachLegalDocModalProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={onClose}>
       <div
@@ -172,6 +183,12 @@ export function DraftFromVaultModal({ scopeCount, onDraft, onClose }: DraftFromV
   const [instruction, setInstruction] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

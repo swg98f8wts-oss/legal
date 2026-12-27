@@ -53,6 +53,8 @@ export function DocAiPanel({
   const [streamText, setStreamText] = useState("");
   const [streamReasoning, setStreamReasoning] = useState("");
   const [streamTools, setStreamTools] = useState<ToolTraceItem[]>([]);
+  const [panelError, setPanelError] = useState<string | null>(null);
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
   const activeReqIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -71,18 +73,22 @@ export function DocAiPanel({
     return () => { active = false; unlisten?.(); };
   }, []);
 
-  async function ask(rawPrompt: string) {
+  async function ask(rawPrompt: string, isRetry = false) {
     const q = rawPrompt.trim();
     if (!q || loading) return;
     const reqId = `doc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     activeReqIdRef.current = reqId;
     setInput("");
+    setPanelError(null);
+    setLastFailedPrompt(null);
     setLoading(true);
     setStreamText("");
     setStreamReasoning("");
     setStreamTools([]);
     const userTmpId = `u-${Date.now()}`;
-    setMessages((prev) => [...prev, { id: userTmpId, role: "user", content: q }]);
+    if (!isRetry) {
+      setMessages((prev) => [...prev, { id: userTmpId, role: "user", content: q }]);
+    }
 
     try {
       const turn = await ipc.sendChatMessage({
@@ -134,10 +140,13 @@ export function DocAiPanel({
       const rec = err && typeof err === "object" ? (err as { kind?: string; message?: string }) : null;
       if (rec?.kind === "Cancelled") {
         toast("Генерация остановлена");
-        setMessages((prev) => prev.filter((m) => m.id !== userTmpId));
+        if (!isRetry) setMessages((prev) => prev.filter((m) => m.id !== userTmpId));
         setInput(q);
       } else {
-        toast(err instanceof Error ? err.message : rec?.message || "Ошибка обращения к Агенту", "danger");
+        const msg = err instanceof Error ? err.message : rec?.message || "Ошибка обращения к Агенту";
+        setPanelError(msg);
+        setLastFailedPrompt(q);
+        toast(msg, "danger");
       }
     } finally {
       activeReqIdRef.current = null;
@@ -179,7 +188,7 @@ export function DocAiPanel({
   }
 
   return (
-    <aside aria-label="Агент" className="anim-panel-right no-print flex h-full w-[370px] shrink-0 flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+    <aside aria-label="Агент" className="anim-panel-right no-print flex h-full w-[370px] max-w-[42vw] shrink-0 flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)]">
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <Sparks width={15} height={15} strokeWidth={1.5} className="shrink-0 text-[var(--text-primary)]" />
@@ -278,6 +287,21 @@ export function DocAiPanel({
               <div className="text-[13px] leading-[1.5] text-[var(--text-primary)]">
                 <CitationText text={streamText} onOpenCitation={onOpenCitation} />
               </div>
+            )}
+          </div>
+        )}
+
+        {panelError && !loading && (
+          <div role="alert" className="rounded-[6px] border border-[var(--status-danger)] bg-[var(--bg-canvas)] px-2.5 py-2 text-[12px] text-[var(--status-danger)]">
+            <div>{panelError}</div>
+            {lastFailedPrompt && (
+              <button
+                type="button"
+                onClick={() => void ask(lastFailedPrompt, true)}
+                className="mt-1.5 h-6 cursor-pointer rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+              >
+                Повторить запрос
+              </button>
             )}
           </div>
         )}

@@ -17,6 +17,7 @@ function formatDate(iso: string): string {
 interface DocumentsTableProps {
   docs: DocumentRecord[];
   clients: ClientRecord[];
+  hasQuery?: boolean;
   onOpenDoc: (docId: string) => void;
   onAssignClient: (docId: string, clientId: string) => void;
   onDeleteDoc: (docId: string) => void;
@@ -25,6 +26,7 @@ interface DocumentsTableProps {
 export function DocumentsTable({
   docs,
   clients,
+  hasQuery = false,
   onOpenDoc,
   onAssignClient,
   onDeleteDoc,
@@ -45,7 +47,9 @@ export function DocumentsTable({
           {docs.length === 0 ? (
             <tr>
               <td colSpan={5} className="px-4 py-8 text-center text-[var(--text-muted)]">
-                Документов пока нет. Создайте новый документ или выберите шаблон.
+                {hasQuery
+                  ? "По вашему запросу ничего не найдено."
+                  : "Документов пока нет. Создайте новый документ или выберите шаблон."}
               </td>
             </tr>
           ) : (

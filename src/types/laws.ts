@@ -4,6 +4,7 @@ export type AppErrorKind =
   | "Validation"
   | "Io"
   | "Network"
+  | "Cancelled"
   | "PdfNoTextLayer"
   | "Internal";
 

@@ -100,8 +100,21 @@ export function TemplatesTab({ templates, clients, onRefresh, onOpenDoc }: Templ
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {visible.map((tpl) => (
+      {visible.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-6 py-10 text-center">
+          <div className="text-[13px] text-[var(--text-muted)]">
+            {category === "all"
+              ? "Шаблонов пока нет. Создайте свой первый шаблон с переменными подстановки."
+              : "В этой категории пока нет шаблонов."}
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => setModalTemplate(null)}>
+            <Plus width={14} height={14} strokeWidth={1.5} />
+            <span>Новый шаблон</span>
+          </Button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {visible.map((tpl) => (
           <div
             key={tpl.id}
             className="flex flex-col justify-between gap-3 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-4"
@@ -136,7 +149,8 @@ export function TemplatesTab({ templates, clients, onRefresh, onOpenDoc }: Templ
             </div>
           </div>
         ))}
-      </div>
+        </div>
+      )}
 
       {modalTemplate !== undefined && (
         <TemplateModal template={modalTemplate} onClose={() => setModalTemplate(undefined)} onSaved={() => void onRefresh()} />

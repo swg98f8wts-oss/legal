@@ -24,7 +24,7 @@ export function useEditorMetrics(editor: Editor | null) {
     if (!editor) return;
     const { from, to, $from } = editor.state.selection;
     setSelectedText(from < to ? editor.state.doc.textBetween(from, to, "\n").trim() : "");
-    setSlashOpen($from.parent.type.name === "paragraph" && $from.parent.textContent === "/");
+    setSlashOpen($from.parent.type.name === "paragraph" && $from.parent.textContent.trim() === "/");
   }, [editor]);
 
   useEffect(() => {

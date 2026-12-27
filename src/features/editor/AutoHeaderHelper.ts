@@ -72,16 +72,22 @@ function headerBlockEndIndex(content: TipTapNode[]): number {
 }
 
 export function applyAutoHeader(
-  doc: TipTapDocJson, client: ClientRecord | null, lawyer: LawyerProfile | null, role: PartyRole,
+  doc: TipTapDocJson,
+  client: ClientRecord | null,
+  lawyer: LawyerProfile | null,
+  role: PartyRole,
+  prevClientName?: string | null,
 ): TipTapDocJson {
   const substituted = substituteClientTokens(doc, client, lawyer, role) as unknown as TipTapNode;
   const content = Array.isArray(substituted.content) ? [...substituted.content] : [];
   const headerEnd = headerBlockEndIndex(content);
   const existing = content.slice(0, headerEnd);
 
+  const trackedNames = [client?.name, prevClientName]
+    .filter((s): s is string => Boolean(s && s.trim()));
   const isManagedClientLine = (line: string) =>
     AUTO_CLIENT_LINE_RE.test(line) ||
-    (role === "Ответчик" && /^Ответчик:/i.test(line) && Boolean(client?.name && line.includes(client.name)));
+    (/^Ответчик:/i.test(line) && trackedNames.some((n) => line.includes(n)));
 
   const courtLines: TipTapNode[] = [];
   const otherLines: TipTapNode[] = [];

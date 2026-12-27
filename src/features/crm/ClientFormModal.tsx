@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Xmark } from "iconoir-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -29,12 +29,41 @@ export function ClientFormModal({ client, onClose, onSaved }: ClientFormModalPro
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const isIndividual = form.kind === "individual";
+  const isLegalEntity = form.kind === "legal_entity" || form.kind === "org";
+
   const setField = (key: keyof typeof form, value: string) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!form.name.trim()) { setError("Укажите наименование или ФИО доверителя."); return; }
+    const inn = form.inn.replace(/\s+/g, "");
+    const ogrn = isIndividual ? "" : form.ogrn.replace(/\s+/g, "");
+    const kpp = isLegalEntity ? form.kpp.replace(/\s+/g, "") : "";
+    const email = form.email.trim();
+    if (inn && !/^\d{10}$|^\d{12}$/.test(inn)) {
+      setError("ИНН должен содержать 10 цифр (юрлицо) или 12 цифр (физлицо / ИП).");
+      return;
+    }
+    if (ogrn && !/^\d{13}$|^\d{15}$/.test(ogrn)) {
+      setError("ОГРН должен содержать 13 цифр, ОГРНИП — 15 цифр.");
+      return;
+    }
+    if (kpp && !/^\d{9}$/.test(kpp)) {
+      setError("КПП должен содержать 9 цифр.");
+      return;
+    }
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError("Укажите корректный адрес электронной почты.");
+      return;
+    }
     setSaving(true); setError(null);
     try {
       const saved = await ipc.upsertClient({
@@ -42,12 +71,12 @@ export function ClientFormModal({ client, onClose, onSaved }: ClientFormModalPro
         kind: form.kind,
         name: form.name.trim(),
         short_name: form.short_name.trim(),
-        inn: form.inn.trim(),
-        ogrn: form.ogrn.trim(),
-        kpp: form.kpp.trim(),
+        inn,
+        ogrn,
+        kpp,
         address: form.address.trim(),
         phone: form.phone.trim(),
-        email: form.email.trim(),
+        email,
         contact_person: form.contact_person.trim(),
         matter_summary: form.matter_summary.trim(),
       });
@@ -102,21 +131,25 @@ export function ClientFormModal({ client, onClose, onSaved }: ClientFormModalPro
               <span>ИНН</span>
               <Input aria-label="ИНН" value={form.inn} onChange={(e) => setField("inn", e.target.value)} className="tabular-nums" />
             </label>
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--text-muted)]">
-              <span>ОГРН / ОГРНИП</span>
-              <Input aria-label="ОГРН" value={form.ogrn} onChange={(e) => setField("ogrn", e.target.value)} className="tabular-nums" />
-            </label>
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--text-muted)]">
-              <span>КПП</span>
-              <Input aria-label="КПП" value={form.kpp} onChange={(e) => setField("kpp", e.target.value)} className="tabular-nums" />
-            </label>
+            {!isIndividual && (
+              <label className="flex flex-col gap-1 text-[12px] text-[var(--text-muted)]">
+                <span>ОГРН / ОГРНИП</span>
+                <Input aria-label="ОГРН" value={form.ogrn} onChange={(e) => setField("ogrn", e.target.value)} className="tabular-nums" />
+              </label>
+            )}
+            {isLegalEntity && (
+              <label className="flex flex-col gap-1 text-[12px] text-[var(--text-muted)]">
+                <span>КПП</span>
+                <Input aria-label="КПП" value={form.kpp} onChange={(e) => setField("kpp", e.target.value)} className="tabular-nums" />
+              </label>
+            )}
             <label className="flex flex-col gap-1 text-[12px] text-[var(--text-muted)]">
               <span>Телефон</span>
               <Input aria-label="Телефон" value={form.phone} onChange={(e) => setField("phone", e.target.value)} />
             </label>
             <label className="flex flex-col gap-1 text-[12px] text-[var(--text-muted)]">
               <span>Email</span>
-              <Input aria-label="Email" value={form.email} onChange={(e) => setField("email", e.target.value)} />
+              <Input aria-label="Email" type="email" value={form.email} onChange={(e) => setField("email", e.target.value)} />
             </label>
           </div>
 

@@ -103,7 +103,7 @@ export function PracticeView() {
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <div className="min-w-[220px] flex-1">
-            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по ключевым словам, номеру дела или позиции..." aria-label="Поиск судебной практики" />
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Поиск по делам, номеру или позиции..." aria-label="Поиск судебной практики" />
           </div>
           <select aria-label="Инстанция" value={level} onChange={(e) => setLevel(e.target.value)} className="h-8 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[13px] text-[var(--text-primary)]">
             {LEVEL_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

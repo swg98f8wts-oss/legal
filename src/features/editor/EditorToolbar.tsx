@@ -125,7 +125,9 @@ export function EditorToolbar(props: EditorToolbarProps) {
           {editor.isActive("table") && (
             <>
               <RibbonBtn title="Добавить строку" onClick={() => editor.chain().focus().addRowAfter().run()}>+Стр</RibbonBtn>
+              <RibbonBtn title="Удалить строку" onClick={() => editor.chain().focus().deleteRow().run()}>−Стр</RibbonBtn>
               <RibbonBtn title="Добавить столбец" onClick={() => editor.chain().focus().addColumnAfter().run()}>+Стлб</RibbonBtn>
+              <RibbonBtn title="Удалить столбец" onClick={() => editor.chain().focus().deleteColumn().run()}>−Стлб</RibbonBtn>
               <RibbonBtn title="Удалить таблицу" onClick={() => editor.chain().focus().deleteTable().run()}>×Табл</RibbonBtn>
             </>
           )}
@@ -152,7 +154,7 @@ export function EditorToolbar(props: EditorToolbarProps) {
                 : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)]",
             ].join(" ")}
           >
-            <Sparks width={14} height={14} strokeWidth={1.5} className={docAiOpen ? "" : "text-amber-500"} />
+            <Sparks width={14} height={14} strokeWidth={1.5} className={docAiOpen ? "" : "text-[var(--text-secondary)]"} />
             <span>Агент</span>
           </button>
         </div>

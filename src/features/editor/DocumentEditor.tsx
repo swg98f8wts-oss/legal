@@ -62,10 +62,12 @@ export function DocumentEditor() {
   const [docAiOpen, setDocAiOpen] = useState(false);
   const [docAiMounted, setDocAiMounted] = useState(false);
   const scrollWrapRef = useRef<HTMLDivElement>(null);
+  const lastHeaderClientRef = useRef<string | null>(null);
 
   useEffect(() => {
     setDocAiMounted(false);
     setDocAiOpen(false);
+    lastHeaderClientRef.current = null;
   }, [activeDocId]);
 
   const editor = useEditor({
@@ -162,8 +164,18 @@ export function DocumentEditor() {
 
   function handleUpdateHeader() {
     if (!editor) return;
-    editor.commands.setContent(applyAutoHeader(editor.getJSON(), activeClient, persist.lawyer, role), true);
-    persist.scheduleSave(); persist.runCitationCheck(editor.getText()); toast("Шапка документа обновлена");
+    if (!activeClient && !persist.lawyer?.full_name && !lastHeaderClientRef.current) {
+      toast("Выберите доверителя или заполните реквизиты юриста в Настройках");
+      return;
+    }
+    editor.commands.setContent(
+      applyAutoHeader(editor.getJSON(), activeClient, persist.lawyer, role, lastHeaderClientRef.current),
+      true,
+    );
+    lastHeaderClientRef.current = activeClient?.name ?? null;
+    persist.scheduleSave();
+    persist.runCitationCheck(editor.getText());
+    toast(activeClient || persist.lawyer?.full_name ? "Шапка документа обновлена" : "Данные доверителя убраны из шапки");
   }
 
   function handleInsertDuty(claimKopecks: number, dutyKopecks: number) {
@@ -185,7 +197,7 @@ export function DocumentEditor() {
     if (!editor) return;
     const { $from } = editor.state.selection;
     const chain = editor.chain().focus();
-    if ($from.parent.type.name === "paragraph" && $from.parent.textContent === "/") chain.deleteRange({ from: $from.start(), to: $from.end() });
+    if ($from.parent.type.name === "paragraph" && $from.parent.textContent.trim() === "/") chain.deleteRange({ from: $from.start(), to: $from.end() });
     chain.insertContent(block.nodes).run();
     metrics.setSlashOpen(false); persist.scheduleSave();
   }

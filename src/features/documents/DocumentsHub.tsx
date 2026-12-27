@@ -193,6 +193,7 @@ export function DocumentsHub() {
             <DocumentsTable
               docs={docs}
               clients={clients}
+              hasQuery={Boolean(query.trim())}
               onOpenDoc={openDocument}
               onAssignClient={(docId, clientId) => void handleAssignClient(docId, clientId)}
               onDeleteDoc={(docId) => void handleDelete(docId)}

@@ -39,6 +39,7 @@ export function SettingsAppearanceSection({
             <button
               key={opt.value}
               type="button"
+              aria-pressed={theme === opt.value}
               onClick={() => onThemeChange(opt.value)}
               className={[
                 "h-7 cursor-pointer rounded-[4px] px-3 text-[13px]",
@@ -58,13 +59,14 @@ export function SettingsAppearanceSection({
           <span className="text-[13px] text-[var(--text-secondary)]">Масштаб интерфейса</span>
           <span className="text-[12px] text-[var(--text-muted)]">Ctrl + / Ctrl − / Ctrl 0</span>
         </div>
-        <div className="inline-flex flex-wrap gap-1 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1">
+        <div className="inline-flex w-fit flex-wrap gap-1 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1">
           {UI_SCALE_PRESETS.map((preset) => {
             const active = Math.abs(uiScale - preset) < 0.01;
             return (
               <button
                 key={preset}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onUiScaleChange(preset)}
                 className={[
                   "tabular-nums h-7 cursor-pointer rounded-[4px] px-2.5 text-[12px]",
@@ -92,6 +94,7 @@ export function SettingsAppearanceSection({
             <button
               key={opt.label}
               type="button"
+              aria-pressed={editorPaperDark === opt.dark}
               onClick={() => onPaperDarkChange(opt.dark)}
               className={[
                 "h-7 cursor-pointer rounded-[4px] px-3 text-[13px]",

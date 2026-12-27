@@ -137,8 +137,8 @@ export function A4PageSurface({
         {children}
       </div>
 
-      {/* Interactive double-click header/footer bands + crisp inter-page gap masks */}
-      <div className="no-print pointer-events-none absolute inset-0 z-20 flex flex-col">
+      {/* Interactive double-click header/footer bands (stay behind ProseMirror unless actively editing) + crisp inter-page gap masks */}
+      <div className={`no-print pointer-events-none absolute inset-0 flex flex-col ${headerFooterOpen ? "z-20" : "z-[5]"}`}>
         {Array.from({ length: pageCount }, (_, idx) => {
           const pageNum = idx + 1;
           const hidden = headerFooter.differentFirstPage && pageNum === 1;
@@ -152,7 +152,7 @@ export function A4PageSurface({
                   onDoubleClick={() => onOpenHeaderFooter("header")}
                   title="Двойной клик — верхний колонтитул"
                   className={["pointer-events-auto flex cursor-pointer items-center px-10 text-[10pt] select-none", alignClass, headerFooterOpen ? "border-b border-dashed border-[var(--paper-border)]" : "hover:bg-black/[0.03]"].join(" ")}
-                  style={{ height: `${Math.max(36, topPx)}px`, color: "var(--paper-muted)" }}
+                  style={{ height: `${Math.max(24, topPx - 6)}px`, color: "var(--paper-muted)" }}
                 >
                   {topLabel || (headerFooterOpen ? "Верхний колонтитул" : "")}
                 </div>
@@ -160,13 +160,13 @@ export function A4PageSurface({
                   onDoubleClick={() => onOpenHeaderFooter("footer")}
                   title="Двойной клик — нижний колонтитул"
                   className={["pointer-events-auto flex cursor-pointer items-center px-10 text-[10pt] select-none", alignClass, headerFooterOpen ? "border-t border-dashed border-[var(--paper-border)]" : "hover:bg-black/[0.03]"].join(" ")}
-                  style={{ height: `${Math.max(36, bottomPx)}px`, color: "var(--paper-muted)" }}
+                  style={{ height: `${Math.max(24, bottomPx - 6)}px`, color: "var(--paper-muted)" }}
                 >
                   {bottomLabel || (headerFooterOpen ? "Нижний колонтитул" : "")}
                 </div>
               </div>
               {pageNum < pageCount && (
-                <div className="pointer-events-none w-full bg-[var(--bg-canvas)]" style={{ height: `${PAGE_GAP_PX}px` }} />
+                <div className="pointer-events-none z-20 w-full bg-[var(--bg-canvas)]" style={{ height: `${PAGE_GAP_PX}px` }} />
               )}
             </div>
           );

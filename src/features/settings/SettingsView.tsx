@@ -72,6 +72,7 @@ export function SettingsView() {
         ? err.message
         : "Не удалось сохранить настройки.";
       setSaveError(msg);
+      toast(msg, "danger");
     } finally {
       setSaving(false);
     }

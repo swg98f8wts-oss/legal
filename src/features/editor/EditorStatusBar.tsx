@@ -26,8 +26,8 @@ export function EditorStatusBar({
   const pct = Math.round(sheetZoom * 100);
 
   return (
-    <footer className="no-print flex h-8 shrink-0 items-center justify-between border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 text-[12px] font-normal text-[var(--text-muted)]">
-      <div className="tabular-nums flex items-center gap-4">
+    <footer className="no-print flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-1 text-[12px] font-normal text-[var(--text-muted)]">
+      <div className="tabular-nums flex flex-wrap items-center gap-x-4 gap-y-0.5 whitespace-nowrap">
         <span>Стр. {currentPage} из {pageCount}</span>
         <span>Слов: {wordCount}</span>
         <span>Знаков: {charCount}</span>
@@ -45,8 +45,8 @@ export function EditorStatusBar({
         </button>
       </div>
 
-      <div className="flex items-center gap-3">
-        <span>{saveStatus}</span>
+      <div className="flex shrink-0 items-center gap-3 whitespace-nowrap">
+        <span className="sr-only">{saveStatus}</span>
         <div className="flex items-center gap-1" aria-label="Масштаб листа" title="Ctrl + колёсико мыши">
           <button
             type="button"

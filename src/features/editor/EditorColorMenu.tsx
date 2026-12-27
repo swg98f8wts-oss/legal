@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { ColorPicker, FillColor } from "iconoir-react";
 import { HIGHLIGHT_COLORS, RibbonBtn, TEXT_COLORS } from "./EditorRibbonGroups";
@@ -9,9 +9,24 @@ interface EditorColorMenuProps {
 
 export function EditorColorMenu({ editor }: EditorColorMenuProps) {
   const [openMenu, setOpenMenu] = useState<"color" | "highlight" | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpenMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenMenu(null); };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [openMenu]);
 
   return (
-    <div className="relative flex items-center gap-0.5">
+    <div ref={wrapRef} className="relative flex items-center gap-0.5">
       <div className="relative">
         <RibbonBtn
           title="Цвет текста"
@@ -33,7 +48,7 @@ export function EditorColorMenu({ editor }: EditorColorMenuProps) {
                   else editor.chain().focus().unsetColor().run();
                   setOpenMenu(null);
                 }}
-                className="h-5 w-5 cursor-pointer rounded-[4px] border border-[var(--border-hairline)]"
+                className="h-5 w-5 cursor-pointer rounded-[4px] border border-[var(--text-muted)]/45"
                 style={{ backgroundColor: c.value || "transparent" }}
               />
             ))}
@@ -62,7 +77,7 @@ export function EditorColorMenu({ editor }: EditorColorMenuProps) {
                   else editor.chain().focus().unsetHighlight().run();
                   setOpenMenu(null);
                 }}
-                className="h-5 w-5 cursor-pointer rounded-[4px] border border-[var(--border-hairline)]"
+                className="h-5 w-5 cursor-pointer rounded-[4px] border border-[var(--text-muted)]/45"
                 style={{ backgroundColor: c.value || "transparent" }}
               />
             ))}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Xmark } from "iconoir-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -57,6 +57,12 @@ export function TemplateModal({ template, onClose, onSaved }: TemplateModalProps
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   function insertVar(token: string) {
     setBody((prev) => (prev ? `${prev} ${token}` : token));
   }
@@ -64,6 +70,7 @@ export function TemplateModal({ template, onClose, onSaved }: TemplateModalProps
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) { setError("Укажите название шаблона"); return; }
+    if (!body.trim()) { setError("Заполните текст шаблона"); return; }
     setSaving(true);
     setError(null);
     const usedVars = VARIABLES.filter((v) => body.includes(v)).map((v) => v.slice(2, -2));
@@ -85,8 +92,14 @@ export function TemplateModal({ template, onClose, onSaved }: TemplateModalProps
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={template ? "Редактировать шаблон" : "Новый шаблон"}>
-      <form onSubmit={(e) => void handleSubmit(e)} className="flex w-full max-w-[560px] flex-col gap-3 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-5" style={{ boxShadow: "var(--shadow-popover)" }}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={template ? "Редактировать шаблон" : "Новый шаблон"}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <form onMouseDown={(e) => e.stopPropagation()} onSubmit={(e) => void handleSubmit(e)} className="flex w-full max-w-[560px] flex-col gap-3 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-5" style={{ boxShadow: "var(--shadow-popover)" }}>
         <div className="flex items-center justify-between">
           <h2 className="text-[18px] font-normal text-[var(--text-primary)]">{template ? "Редактировать шаблон" : "Новый шаблон"}</h2>
           <button type="button" onClick={onClose} aria-label="Закрыть" className="cursor-pointer rounded-[4px] p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)]">

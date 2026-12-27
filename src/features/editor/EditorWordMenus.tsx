@@ -62,7 +62,7 @@ export function EditorWordMenus({ editor, onOpenParagraphModal }: EditorWordMenu
         </RibbonBtn>
 
         {open === "multilevel" && (
-          <div className="anim-pop absolute top-full left-0 z-40 mt-1 w-[228px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--shadow-popover)]">
+          <div className="anim-pop absolute top-full right-0 z-40 mt-1 w-[228px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--shadow-popover)]">
             <div className="px-2 py-1 text-[11px] font-medium text-[var(--text-muted)]">
               Многоуровневый список
             </div>
@@ -104,7 +104,7 @@ export function EditorWordMenus({ editor, onOpenParagraphModal }: EditorWordMenu
         </RibbonBtn>
 
         {open === "spacing" && (
-          <div className="anim-pop absolute top-full left-0 z-40 mt-1 w-[240px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--shadow-popover)]">
+          <div className="anim-pop absolute top-full right-0 z-40 mt-1 w-[240px] rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-1.5 shadow-[var(--shadow-popover)]">
             {SPACING_OPTS.map((opt) => {
               const active = curLineHeight === opt.value;
               return (
