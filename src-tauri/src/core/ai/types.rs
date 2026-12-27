@@ -76,6 +76,8 @@ pub struct ProviderRequest {
     pub messages: Vec<CanonicalMessage>,
     pub tools: Vec<ToolSpec>,
     pub temperature: Option<f32>,
+    /// GigaChat / Cloud.ru penalty (1.0 preserves legal terms without forced synonyms).
+    pub repetition_penalty: Option<f32>,
     pub max_tokens: Option<u32>,
     pub stream: bool,
     /// Signals providers like Anthropic to activate Extended Thinking when supported.

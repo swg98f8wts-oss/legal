@@ -8,6 +8,7 @@ pub mod local_review;
 pub mod openai_sse;
 pub mod orchestrator;
 pub mod orchestrator_vault;
+pub mod prompt_modules;
 pub mod prompts;
 pub mod providers;
 pub mod sse_parser;

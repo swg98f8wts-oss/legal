@@ -1,42 +1,63 @@
 use rusqlite::OptionalExtension;
 
+use crate::core::ai::prompt_modules::{
+    TaskKind, CORE_PROMPT, MODULE_CONTRACT_REVIEW, MODULE_DOC_DRAFT, MODULE_DOC_EDIT,
+    MODULE_PRACTICE,
+};
 use crate::core::ai::ChatContext;
 use crate::core::tools::ToolPolicy;
 use crate::db::Database;
 
-pub const ACTIVE_DOC_CONTEXT_LIMIT: usize = 24_000;
+pub const ACTIVE_DOC_CONTEXT_LIMIT: usize = 12_000;
+const ACTIVE_DOC_WITH_SELECTION_LIMIT: usize = 6_000;
+const ATTACHED_FILE_SNIPPET_LIMIT: usize = 2_500;
+const ATTACHED_FILES_TOTAL_LIMIT: usize = 8_000;
 
-pub const FINAL_SYNTHESIS_NUDGE: &str = "Все необходимые инструменты уже выполнены и их результаты приведены выше. \
-Теперь дай пользователю полный, структурированный и подробный итоговый ответ на русском языке со ссылками на статьи кодексов РФ и найденные источники [Название](https://...). \
-Не перечисляй свои шаги поиска и не вызывай инструменты.";
+pub const FINAL_SYNTHESIS_NUDGE: &str = "Инструменты уже выполнены, результаты выше. \
+Дай итоговый ответ пользователю строго по правилам формы (сначала прямой ответ, затем краткое объяснение и шаги) со ссылками на проверенные статьи и источники [Название](https://...). \
+Не перечисляй шаги поиска и не вызывай инструменты.";
 
-pub fn build_main_system_prompt(policy: &ToolPolicy, deep_research: bool, has_active_doc: bool) -> String {
-    let mut parts = vec![
-        "Ты — профессиональный ИИ-агент российского юриста в приложении Legal.".to_string(),
-        "Опирайся на актуальное законодательство РФ и используй доступные инструменты Tool Bus.".to_string(),
-        policy.describe_for_prompt(),
-        "Сделай целевые вызовы инструментов и дай полный, структурированный, практичный ответ на русском языке (не ограничивайся описанием шагов поиска).".to_string(),
-        "Всегда указывай точные ссылки на статьи кодексов РФ (например, ст. 395 ГК РФ).".to_string(),
-    ];
+/// Builds the system prompt: Block 1 (Core) always + at most ONE Block 2 module + concise tool rules.
+pub fn build_main_system_prompt_for_task(
+    policy: &ToolPolicy,
+    task: TaskKind,
+    deep_research: bool,
+    has_active_doc: bool,
+) -> String {
+    if task == TaskKind::SmallTalk && !deep_research {
+        return CORE_PROMPT.to_string();
+    }
 
+    let mut parts = vec![CORE_PROMPT.to_string()];
+
+    match task {
+        TaskKind::DocumentEdit => parts.push(MODULE_DOC_EDIT.to_string()),
+        TaskKind::ContractReview => parts.push(MODULE_CONTRACT_REVIEW.to_string()),
+        TaskKind::DocumentDraft => parts.push(MODULE_DOC_DRAFT.to_string()),
+        TaskKind::PracticeSearch => parts.push(MODULE_PRACTICE.to_string()),
+        TaskKind::SmallTalk | TaskKind::LegalQuestion => {}
+    }
+
+    let mut tool_rules = vec![policy.describe_for_prompt()];
     if policy.use_web {
-        parts.push("Когда нужны актуальные ставки, тарифы, свежие поправки, новости законодательства или факты за пределами офлайн-базы — используй web_search и search_pravo_live, а для глубокого изучения ключевого источника читай страницу через fetch_webpage. В конце каждого абзаца с фактами из интернета добавляй Markdown-ссылку [Название](https://...) для отображения кнопки-источника.".to_string());
+        tool_rules.push("Для свежих норм, ставок и фактов используй web_search / search_pravo_live / fetch_webpage и ставь ссылку [Название](https://...) в конце абзаца.".into());
     }
     if policy.use_files {
-        parts.push("Если используешь фрагменты из «ИИ-Архива» (search_vaults), вставляй в ответ полученную метку cite_token вида [[vault:file_id:chunk_id|Файл, стр. N]] для кликабельной ссылки на оригинал.".to_string());
+        tool_rules.push("Для фрагментов из ИИ-Архива (search_vaults) вставляй метку [[vault:file_id:chunk_id|Файл, стр. N]].".into());
     }
     if has_active_doc {
-        parts.push("Открыт документ в редакторе: для внесения изменений в текст вызывай update_document с его doc_id. Если текст документа длинный и передан не полностью — сначала прочитай его через read_document.".to_string());
+        tool_rules.push("Открыт документ в редакторе: для правки вызывай update_document с его doc_id; если текст сокращён, читай целиком через read_document.".into());
+    } else if matches!(task, TaskKind::DocumentDraft) {
+        tool_rules.push("Если пользователь просит создать/сохранить документ в программе, вызови create_document.".into());
     }
+    parts.push(format!("### Инструменты\n{}", tool_rules.join("\n")));
+
     if deep_research {
         parts.push(
-            "АКТИВЕН РЕЖИМ «ГЛУБОКОЕ ИССЛЕДОВАНИЕ». Выполни последовательный правовой анализ по всем разрешённым источникам:\n\
-             1) Выдели ключевые правовые вопросы и проверь нормы кодексов РФ (search_laws, get_article).\n\
-             2) Подбери актуальную судебную практику и позиции ВС/КС РФ (search_practice).\n\
-             3) Если включён Интернет — выполни web_search / search_pravo_live и при необходимости прочитай 1–3 первоисточника через fetch_webpage.\n\
-             4) Если включены Файлы — проверь вложения, документы доверителя и ИИ-Архивы (search_vaults).\n\
-             5) Если включены Кодексы — верифицируй упомянутые статьи через check_citations.\n\
-             6) Сформируй итоговое правовое заключение со структурой: ## Краткий вывод, ## Нормативная база, ## Судебная практика, ## Риски и актуальные данные, ## Рекомендации."
+            "### Глубокое исследование\n\
+             Проверь по очереди все разрешённые источники: нормы кодексов (search_laws, get_article, check_citations), \
+             судебную практику (search_practice), интернет и первоисточники (web_search, search_pravo_live, fetch_webpage), \
+             файлы доверителя и архивы (search_vaults). Затем дай чёткий структурированный вывод."
                 .to_string(),
         );
     }
@@ -44,8 +65,22 @@ pub fn build_main_system_prompt(policy: &ToolPolicy, deep_research: bool, has_ac
     parts.join("\n\n")
 }
 
-/// Builds a Russian workspace context note respecting `ToolPolicy` and the 24,000-char active doc budget.
-pub fn build_context_note_with_policy(db: &Database, ctx: &ChatContext, policy: &ToolPolicy) -> Option<String> {
+/// Backward-compatible wrapper defaulting to `TaskKind::LegalQuestion`.
+#[allow(dead_code)]
+pub fn build_main_system_prompt(policy: &ToolPolicy, deep_research: bool, has_active_doc: bool) -> String {
+    build_main_system_prompt_for_task(policy, TaskKind::LegalQuestion, deep_research, has_active_doc)
+}
+
+/// Builds a token-budgeted workspace context note respecting `ToolPolicy` and `TaskKind`.
+pub fn build_context_note_for_task(
+    db: &Database,
+    ctx: &ChatContext,
+    policy: &ToolPolicy,
+    task: TaskKind,
+) -> Option<String> {
+    if task == TaskKind::SmallTalk {
+        return None;
+    }
     let mut parts = Vec::new();
     let _ = db.with_conn(|conn| {
         if policy.use_files {
@@ -58,7 +93,8 @@ pub fn build_context_note_with_policy(db: &Database, ctx: &ChatContext, policy: 
                     )
                     .optional()
                 {
-                    parts.push(format!("Активный доверитель (id={cid}): {name}, ИНН {inn}, ОГРН {ogrn}, адрес: {addr}. Фабула: {matter}"));
+                    let short_matter: String = matter.chars().take(600).collect();
+                    parts.push(format!("Доверитель (id={cid}): {name}, ИНН {inn}, ОГРН {ogrn}, адрес: {addr}. Фабула: {short_matter}"));
                 }
             }
         }
@@ -67,30 +103,40 @@ pub fn build_context_note_with_policy(db: &Database, ctx: &ChatContext, policy: 
                 .query_row("SELECT title, doc_type FROM documents WHERE id = ?1", [doc_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
                 .optional()
             {
-                parts.push(format!("Активный открытый документ (doc_id={doc_id}, тип={doc_type}): «{title}»."));
+                parts.push(format!("Открытый документ (doc_id={doc_id}, тип={doc_type}): «{title}»."));
             }
         }
+        let has_sel = ctx.selected_text.as_deref().map(str::trim).is_some_and(|s| !s.is_empty());
         if let Some(sel) = ctx.selected_text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             let snip: String = sel.chars().take(3000).collect();
             parts.push(format!("Выделенный фрагмент документа:\n{snip}"));
         }
         if let Some(body) = ctx.document_text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let total_chars = body.chars().count();
-            let snip: String = body.chars().take(ACTIVE_DOC_CONTEXT_LIMIT).collect();
-            if total_chars > ACTIVE_DOC_CONTEXT_LIMIT {
-                parts.push(format!("Текущий текст открытого документа (показано {ACTIVE_DOC_CONTEXT_LIMIT} из {total_chars} символов; для чтения целиком используй read_document):\n{snip}"));
+            let limit = if has_sel && task == TaskKind::DocumentEdit {
+                ACTIVE_DOC_WITH_SELECTION_LIMIT
             } else {
-                parts.push(format!("Текущий текст открытого документа:\n{snip}"));
+                ACTIVE_DOC_CONTEXT_LIMIT
+            };
+            let total_chars = body.chars().count();
+            let snip: String = body.chars().take(limit).collect();
+            if total_chars > limit {
+                parts.push(format!("Текст документа (показано {limit} из {total_chars} симв.; целиком — read_document):\n{snip}"));
+            } else {
+                parts.push(format!("Текст документа:\n{snip}"));
             }
         }
         if policy.use_files {
+            let mut remaining = ATTACHED_FILES_TOTAL_LIMIT;
             for fid in ctx.attached_file_ids.iter().take(4) {
+                if remaining == 0 { break; }
                 if let Ok(Some((fname, text))) = conn
                     .query_row("SELECT filename, extracted_text FROM client_files WHERE id = ?1", [fid], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
                     .optional()
                 {
-                    let snippet: String = text.chars().take(3500).collect();
-                    parts.push(format!("Прикреплённый файл «{fname}» (id={fid}):\n{snippet}"));
+                    let take_n = ATTACHED_FILE_SNIPPET_LIMIT.min(remaining);
+                    let snippet: String = text.chars().take(take_n).collect();
+                    remaining = remaining.saturating_sub(snippet.chars().count());
+                    parts.push(format!("Файл «{fname}» (id={fid}):\n{snippet}"));
                 }
             }
         }
@@ -99,6 +145,12 @@ pub fn build_context_note_with_policy(db: &Database, ctx: &ChatContext, policy: 
     if parts.is_empty() {
         None
     } else {
-        Some(format!("Контекст рабочего пространства:\n{}", parts.join("\n\n")))
+        Some(format!("Контекст:\n{}", parts.join("\n\n")))
     }
+}
+
+/// Backward-compatible wrapper.
+#[allow(dead_code)]
+pub fn build_context_note_with_policy(db: &Database, ctx: &ChatContext, policy: &ToolPolicy) -> Option<String> {
+    build_context_note_for_task(db, ctx, policy, TaskKind::LegalQuestion)
 }

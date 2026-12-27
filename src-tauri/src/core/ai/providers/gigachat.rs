@@ -143,6 +143,7 @@ where
             body["function_call"] = json!("auto");
         }
         if let Some(t) = req.temperature { body["temperature"] = json!(t); }
+        if let Some(rp) = req.repetition_penalty { body["repetition_penalty"] = json!(rp); }
         if let Some(m) = req.max_tokens { body["max_tokens"] = json!(m); }
 
         let http_req = client

@@ -109,6 +109,18 @@ fn build_response(text: String, reasoning: String, calls: Vec<PendingToolCall>) 
     ProviderResponse { parts, finish_reason: None }
 }
 
+fn is_openai_reasoning_model(model: &str) -> bool {
+    let m = model.trim().to_ascii_lowercase();
+    let short = m.rsplit('/').next().unwrap_or(&m);
+    short.starts_with("o1") || short.starts_with("o3") || short.starts_with("o4") || short.starts_with("gpt-5")
+}
+
+fn supports_repetition_penalty(base: &str, model: &str) -> bool {
+    let b = base.to_ascii_lowercase();
+    let m = model.to_ascii_lowercase();
+    b.contains("cloud.ru") || b.contains("giga.chat") || m.contains("gigachat")
+}
+
 pub async fn stream_round<F>(
     cfg: &AiConfig,
     req: &ProviderRequest,
@@ -127,11 +139,26 @@ where
     let wire_msgs = encode_messages(&req.system, &req.messages);
     let wire_tools = if req.tools.is_empty() { None } else { Some(Value::Array(encode_tools(&req.tools))) };
 
+    let model_trim = cfg.model.trim();
+    let is_oai_reasoning = is_openai_reasoning_model(model_trim);
+    let send_rep_penalty = supports_repetition_penalty(base, model_trim);
+
     let build_body = |stream: bool| {
-        let mut b = json!({ "model": cfg.model.trim(), "messages": wire_msgs, "stream": stream });
+        let mut b = json!({ "model": model_trim, "messages": wire_msgs, "stream": stream });
         if let Some(t) = &wire_tools { b["tools"] = t.clone(); }
-        if let Some(temp) = req.temperature { b["temperature"] = json!(temp); }
-        if let Some(max_t) = req.max_tokens { b["max_tokens"] = json!(max_t); }
+        if !is_oai_reasoning {
+            if let Some(temp) = req.temperature { b["temperature"] = json!(temp); }
+        }
+        if send_rep_penalty {
+            if let Some(rp) = req.repetition_penalty { b["repetition_penalty"] = json!(rp); }
+        }
+        if let Some(max_t) = req.max_tokens {
+            if is_oai_reasoning {
+                b["max_completion_tokens"] = json!(max_t);
+            } else {
+                b["max_tokens"] = json!(max_t);
+            }
+        }
         b
     };
 
@@ -230,12 +257,17 @@ pub async fn test_connection(cfg: &AiConfig) -> Result<String, AppError> {
     }
     if matches!(resp.status().as_u16(), 403 | 404 | 405) && !cfg.model.trim().is_empty() {
         let ping_url = format!("{base}/chat/completions");
-        let mut p = client.post(&ping_url).json(&json!({
+        let mut ping_body = json!({
             "model": cfg.model.trim(),
             "messages": [{ "role": "user", "content": "ping" }],
-            "max_tokens": 1,
             "stream": false
-        }));
+        });
+        if is_openai_reasoning_model(&cfg.model) {
+            ping_body["max_completion_tokens"] = json!(1);
+        } else {
+            ping_body["max_tokens"] = json!(1);
+        }
+        let mut p = client.post(&ping_url).json(&ping_body);
         if !cfg.api_key.trim().is_empty() { p = p.bearer_auth(cfg.api_key.trim()); }
         let pr = p.send().await.map_err(|e| AppError::Network(format!("Не удалось проверить модель: {e}")))?;
         if pr.status().is_success() {
