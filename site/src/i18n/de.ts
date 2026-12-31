@@ -1,0 +1,121 @@
+import type { Dict } from "./en";
+
+export const de: Dict = {
+  meta: {
+    title: "Legal — der Open-Source-KI-Arbeitsplatz für juristische Arbeit unter Windows",
+    description:
+      "Legal ist ein quelloffener, lokaler KI-Arbeitsplatz für Juristen unter Windows. Gesetze recherchieren, Akten befragen, Verträge tabellarisch prüfen und auf A4-Seiten entwerfen — mit belegten Antworten.",
+  },
+  a11y: {
+    skip: "Zum Inhalt springen",
+    primaryNav: "Hauptnavigation",
+    language: "Sprache",
+    theme: "Farbschema",
+    pause: "Automatische Wiedergabe anhalten",
+    play: "Automatische Wiedergabe fortsetzen",
+  },
+  nav: {
+    product: "Produkt",
+    features: "Funktionen",
+    jurisdictions: "Rechtsordnungen",
+    openSource: "Open Source",
+    download: "Download",
+  },
+  hero: {
+    title: "Juristische KI, die ihre Quellen zeigt.",
+    lead: "Gesetze recherchieren, eine Akte befragen, Verträge in einer Tabelle vergleichen und auf einer A4-Seite entwerfen. Jede Antwort verweist auf die Textstelle dahinter, und Ihre Daten bleiben auf Ihrem Rechner.",
+    primary: "Für Windows herunterladen",
+    secondary: "Auf GitHub ansehen",
+    note: "Kostenlos und quelloffen · MIT-Lizenz · Alpha 0.6.3",
+    altMain: "Der Legal-Agent beantwortet eine Frage zu einem Dienstleistungsvertrag mit Quellenangaben",
+    altPill: "Quellenverweis auf Seite 5, Ziffer 3.2 des Dienstleistungsvertrags",
+    altCells: "Table-Review-Zellen mit Kündigungsregeln und ihren Fundstellen",
+  },
+  facts: [
+    { title: "Open Source", body: "MIT-Lizenz. Code lesen, prüfen und selbst bauen." },
+    { title: "Lokal zuerst", body: "Arbeitsdaten liegen in SQLite auf Ihrem Rechner." },
+    { title: "Recht offline", body: "Zwölf Kodizes und Rechtsprechung, mitgeliefert und durchsuchbar." },
+    { title: "Ihr Modell", body: "OpenAI-kompatibel oder Gemini mit eigenem Schlüssel, oder Offline-Modus." },
+  ],
+  tabs: {
+    eyebrow: "Ein Arbeitsplatz",
+    title: "Recherchieren, prüfen und entwerfen, ohne das Werkzeug zu wechseln.",
+    items: [
+      {
+        label: "Agent",
+        title: "Eine Frage, eine belegte Antwort",
+        body: "Der Agent durchsucht Gesetze, liest Dateien im Arbeitsbereich und entwirft Dokumente. Jeder Punkt trägt einen Verweis, den Sie öffnen können.",
+        alt: "Antwort des Agenten mit Quellenverweisen neben jedem Punkt",
+      },
+      {
+        label: "Table Review",
+        title: "Ein Ordner voller Verträge wird zur Tabelle",
+        body: "Spalten wie Parteien, Preis, Kündigung und Haftung festlegen und auf viele Dokumente anwenden. Jede Zelle behält Seite und Ziffer.",
+        alt: "Table-Review-Tabelle mit den Kernbedingungen von sechs Verträgen",
+      },
+      {
+        label: "Editor",
+        title: "Entwerfen auf einer echten A4-Seite",
+        body: "Seitenumbruch, vertraute Werkzeugleiste, Vorlagen, Versionsverlauf, DOCX-Import und -Export und ein Agent neben der Seite, dessen Änderungen rückgängig gemacht werden können.",
+        alt: "A4-Dokumenteditor mit dem Agenten, der Klauseln prüft",
+      },
+    ],
+  },
+  zoom: {
+    eyebrow: "Quellen",
+    title: "Von der Antwort zur Quelle mit einem Klick.",
+    lead: "Für Arbeit, bei der jeder Satz standhalten muss.",
+    alt: "Gespräch mit dem Agenten über die vorzeitige Kündigung eines Dienstleistungsvertrags",
+    steps: [
+      { title: "Antworten mit Belegen", body: "Jede Aussage verweist auf Dokument, Seite und Ziffer, damit Sie nachlesen können, bevor Sie sich darauf stützen." },
+      { title: "Checklisten zum Handeln", body: "Vor dem Versand einer Kündigung listet der Agent auf, was zu prüfen ist, mit einer Quelle für jeden Punkt." },
+      { title: "Ihre Dateien als Kontext", body: "Dokumente in den Chat ziehen oder Quellen aus einem Archiv wählen. Tiefenrecherche oder Websuche bei Bedarf zuschalten." },
+    ],
+  },
+  grid: {
+    eyebrow: "Im Detail",
+    title: "Alles, was ein Mandat braucht, in einer Desktop-App.",
+    big: [
+      { title: "Quellen, die man prüfen kann", body: "Verweise nennen Dokument, Seite und Ziffer hinter jedem Satz.", alt: "Zusammenfassung mit zwei Quellenverweisen" },
+      { title: "Markierungen, wo es zählt", body: "Table Review markiert Klauseln, die einen zweiten Blick brauchen: einseitige Kündigung, unbegrenzte Haftung, nicht dokumentierte Änderungen.", alt: "Spalte mit Prüfrisiken in Table Review" },
+      { title: "Ein Agent, der den Entwurf bearbeitet", body: "Änderungen in normaler Sprache anfordern. Der Agent schlägt Formulierungen vor und fügt sie ein; ein Klick macht es rückgängig.", alt: "Agentenpanel mit neuer Formulierung für Ziffer 5.1" },
+    ],
+    small: [
+      { title: "Gesetze offline", body: "Mitgelieferte Kodizes und Rechtsprechung ohne Verbindung durchsuchen und Zitate eines Entwurfs gegen den lokalen Bestand prüfen." },
+      { title: "KI-Archiv", body: "Akten in getrennten Sammlungen ablegen und Fragen über einen Ordner oder ausgewählte Dokumente stellen." },
+      { title: "Privat als Standard", body: "Kein Konto, kein Cloud-Arbeitsbereich. Anfragen gehen nur an den Modellanbieter, den Sie einrichten." },
+    ],
+  },
+  globe: {
+    eyebrow: "Rechtsordnungen",
+    title: "Gemacht für kodifiziertes Recht.",
+    body: "Das Gesetzesmodell von Legal folgt Kodizes, Kapiteln und nummerierten Artikeln, der Struktur kontinentaleuropäischer Rechtsordnungen. Archiv, Editor und Mandantenakten sind in jedem System nützlich.",
+    civil: "Kontinentales Recht",
+    mixed: "Mischsysteme",
+    other: "Andere Systeme",
+    hint: "Zum Drehen ziehen. Die aktuelle Version enthält das kodifizierte Recht einer Rechtsordnung; weitere Gesetze lassen sich als strukturiertes JSON importieren.",
+  },
+  open: {
+    eyebrow: "Open Source",
+    title: "Früh, offen und in Bewegung.",
+    body: "Legal ist Alpha-Software. Die Kernabläufe lassen sich bereits erproben, mit unfertigen Stellen und einer sich ändernden Oberfläche. Testen Sie mit Beispiel- oder anonymisierten Daten, bevor Sie sich in echten Mandaten darauf verlassen.",
+    roadmap: "Als Nächstes: veröffentlichte Windows-Installer, installierbare Rechtsordnungspakete und bessere Unterstützung lokaler Modelle.",
+    stackLabel: "Gebaut mit",
+    ctaTitle: "Probieren Sie Legal noch heute.",
+    ctaBody: "Laden Sie die Desktop-App über GitHub Releases herunter oder bauen Sie sie aus dem Quellcode.",
+  },
+  footer: {
+    tagline: "Der Open-Source-KI-Arbeitsplatz für juristische Arbeit.",
+    product: "Produkt",
+    project: "Projekt",
+    issues: "Issues",
+    license: "Lizenz",
+    releases: "Releases",
+    theme: "Design",
+    system: "System",
+    light: "Hell",
+    dark: "Dunkel",
+    disclaimer: "Legal ist Software, keine Kanzlei, und erteilt keine Rechtsberatung.",
+    rights: "Legal-Mitwirkende · MIT-Lizenz",
+  },
+};

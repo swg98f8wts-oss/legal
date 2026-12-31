@@ -1,0 +1,149 @@
+/* Buttons, icon chips, tiles and screenshot frames shared across sections. */
+.btn,
+.btn-ghost {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  transition: background-color 0.2s var(--ease-out), transform 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+}
+
+.btn svg,
+.btn-ghost svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  transition: transform 0.3s var(--ease-out);
+}
+
+.btn {
+  background: var(--btn);
+  color: var(--btn-text);
+}
+
+.btn:hover {
+  background: var(--btn-hover);
+}
+
+.btn:active,
+.btn-ghost:active {
+  transform: scale(0.98);
+}
+
+.btn:hover .arrow,
+.btn-ghost:hover .arrow {
+  transform: translateX(3px);
+}
+
+.btn:hover .dl {
+  transform: translateY(2px);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--ink);
+}
+
+.btn-ghost.outlined {
+  border-color: var(--line-strong);
+}
+
+.btn-ghost:hover {
+  background: var(--btn-ghost-hover);
+}
+
+.btn.lg,
+.btn-ghost.lg {
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 16px;
+  border-radius: 10px;
+}
+
+/* Icon chip: an iconoir icon on a soft Notion-colored square */
+.chip {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--r-sm);
+  background: var(--chip-bg, var(--tile-gray));
+  color: var(--chip-fg, var(--c-gray));
+}
+
+.chip svg {
+  width: 20px;
+  height: 20px;
+}
+
+[data-tone="blue"] { --chip-bg: var(--tile-blue); --chip-fg: var(--c-blue); --tile: var(--tile-blue); }
+[data-tone="red"] { --chip-bg: var(--tile-red); --chip-fg: var(--c-red); --tile: var(--tile-red); }
+[data-tone="yellow"] { --chip-bg: var(--tile-yellow); --chip-fg: var(--c-yellow); --tile: var(--tile-yellow); }
+[data-tone="green"] { --chip-bg: var(--tile-green); --chip-fg: var(--c-green); --tile: var(--tile-green); }
+[data-tone="purple"] { --chip-bg: var(--tile-purple); --chip-fg: var(--c-purple); --tile: var(--tile-purple); }
+[data-tone="orange"] { --chip-bg: var(--tile-orange); --chip-fg: var(--c-orange); --tile: var(--tile-orange); }
+[data-tone="pink"] { --chip-bg: var(--tile-pink); --chip-fg: var(--c-pink); --tile: var(--tile-pink); }
+[data-tone="brown"] { --chip-bg: var(--tile-brown); --chip-fg: var(--c-brown); --tile: var(--tile-brown); }
+[data-tone="gray"] { --chip-bg: var(--tile-gray); --chip-fg: var(--c-gray); --tile: var(--tile-gray); }
+
+/* Colored tile that hosts a screenshot fragment */
+.tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--tile, var(--tile-gray));
+  transition: background-color 0.5s var(--ease-out);
+}
+
+/* Screenshot frame */
+.shot {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: #fafaf9;
+  box-shadow: var(--shot-shadow);
+}
+
+.shot img {
+  width: 100%;
+  height: auto;
+}
+
+/* Section scaffolding */
+.section {
+  padding: clamp(96px, 12vw, 160px) 0 0;
+  scroll-margin-top: 72px;
+}
+
+.section-head {
+  display: grid;
+  gap: 18px;
+  max-width: 760px;
+}
+
+.section-head.center {
+  margin: 0 auto;
+  text-align: center;
+  justify-items: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

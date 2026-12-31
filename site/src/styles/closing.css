@@ -1,0 +1,158 @@
+/* Globe tile, open-source block, closing CTA. */
+.globe-tile {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 32px;
+  padding: clamp(32px, 5vw, 64px);
+  border-radius: var(--r-xl);
+}
+
+.globe-copy {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.globe-stage {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  width: 100%;
+  min-height: 460px;
+}
+
+.globe-stage canvas {
+  display: block;
+  width: min(100%, 520px);
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  cursor: grab;
+  touch-action: none;
+}
+
+.globe-stage canvas:active {
+  cursor: grabbing;
+}
+
+.legend {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.dot.civil { background: var(--globe-civil); }
+.dot.mixed { background: var(--globe-mixed); }
+.dot.other { background: var(--globe-land); }
+
+.hint {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-faint);
+  max-width: 50ch;
+}
+
+.open-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 72px);
+  align-items: start;
+}
+
+.open-copy {
+  display: grid;
+  gap: 18px;
+  padding-top: 34px;
+}
+
+.stack {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.stack-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-faint);
+}
+
+.stack ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stack li {
+  padding: 5px 10px;
+  border-radius: var(--r-xs);
+  background: var(--bg-sunk);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.cta {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  margin-top: clamp(96px, 12vw, 160px);
+  padding: clamp(48px, 8vw, 96px) 24px;
+  border-radius: var(--r-xl);
+  background: var(--bg-soft);
+  text-align: center;
+}
+
+.cta-mark {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+}
+
+.cta .lead {
+  max-width: 34em;
+}
+
+.cta .hero-cta {
+  margin-top: 12px;
+}
+
+@media (max-width: 860px) {
+  .globe-tile,
+  .open-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .globe-tile {
+    padding: 28px 20px;
+  }
+
+  .globe-stage {
+    min-height: 280px;
+  }
+
+  .open-copy {
+    padding-top: 0;
+  }
+}

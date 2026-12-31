@@ -1,0 +1,116 @@
+/* Design tokens — Notion.com-inspired palette for the Legal landing site. */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-soft: #f7f6f3;
+  --bg-sunk: #f1f1ef;
+  --ink: #191918;
+  --ink-soft: #55534e;
+  --ink-faint: #8f8b85;
+  --line: rgba(25, 25, 24, 0.08);
+  --line-strong: rgba(25, 25, 24, 0.15);
+  --nav: rgba(255, 255, 255, 0.78);
+  --btn: #191918;
+  --btn-hover: #33312c;
+  --btn-text: #ffffff;
+  --btn-ghost-hover: rgba(25, 25, 24, 0.05);
+  --focus: #2383e2;
+  --select: rgba(35, 131, 226, 0.18);
+  --link: #2383e2;
+
+  /* Notion background colors */
+  --tile-gray: #f1f1ef;
+  --tile-brown: #f4eeee;
+  --tile-orange: #fbecdd;
+  --tile-yellow: #fbf3db;
+  --tile-green: #edf3ec;
+  --tile-blue: #e7f3f8;
+  --tile-purple: #f6f3f9;
+  --tile-pink: #faf1f5;
+  --tile-red: #fdebec;
+
+  /* Notion text colors (for icon chips and small labels) */
+  --c-gray: #787774;
+  --c-brown: #9f6b53;
+  --c-orange: #d9730d;
+  --c-yellow: #cb912f;
+  --c-green: #448361;
+  --c-blue: #337ea9;
+  --c-purple: #9065b0;
+  --c-pink: #c14c8a;
+  --c-red: #d44c47;
+
+  --shot-shadow: 0 0 0 1px rgba(25, 25, 24, 0.06), 0 2px 4px rgba(25, 25, 24, 0.04),
+    0 24px 48px -16px rgba(25, 25, 24, 0.2);
+  --card-shadow: 0 0 0 1px rgba(25, 25, 24, 0.06), 0 12px 32px -12px rgba(25, 25, 24, 0.14);
+
+  --globe-ocean: #f7f6f3;
+  --globe-line: rgba(25, 25, 24, 0.14);
+  --globe-land: #a7a49e;
+  --globe-civil: #337ea9;
+  --globe-mixed: #9065b0;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #191919;
+  --bg-soft: #202020;
+  --bg-sunk: #252525;
+  --ink: #f0efed;
+  --ink-soft: #b0ada7;
+  --ink-faint: #7f7c77;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --nav: rgba(25, 25, 25, 0.78);
+  --btn: #f0efed;
+  --btn-hover: #ffffff;
+  --btn-text: #191919;
+  --btn-ghost-hover: rgba(255, 255, 255, 0.06);
+  --focus: #529cca;
+  --select: rgba(82, 156, 202, 0.3);
+  --link: #529cca;
+
+  --tile-gray: #2f2f2f;
+  --tile-brown: #3a2d27;
+  --tile-orange: #45301f;
+  --tile-yellow: #433a24;
+  --tile-green: #233a2c;
+  --tile-blue: #1d3443;
+  --tile-purple: #352a42;
+  --tile-pink: #3e2833;
+  --tile-red: #45272a;
+
+  --c-gray: #9b9b9b;
+  --c-brown: #ba856f;
+  --c-orange: #c77d48;
+  --c-yellow: #ca9849;
+  --c-green: #529e72;
+  --c-blue: #5e87c9;
+  --c-purple: #9d68d3;
+  --c-pink: #d15796;
+  --c-red: #df5452;
+
+  --shot-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 24px 56px -16px rgba(0, 0, 0, 0.6);
+  --card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 32px -12px rgba(0, 0, 0, 0.5);
+
+  --globe-ocean: #202020;
+  --globe-line: rgba(255, 255, 255, 0.12);
+  --globe-land: #5f5d59;
+  --globe-civil: #5e87c9;
+  --globe-mixed: #9d68d3;
+}
+
+:root {
+  --font-sans: "Inter Variable", "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --wrap: 1200px;
+  --gutter: 24px;
+}
