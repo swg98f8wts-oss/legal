@@ -73,3 +73,12 @@
 - [x] **A6** Ядро интерфейса Harvey Vault (`VaultListView`, `VaultWorkspaceView`, `VaultFilesTable`, `VaultModals`, `pdfOcrClient`)
 - [x] **A7** Полноэкранные режимы анализа (`VaultChatView`, `VaultReviewTableView`, `VaultTimelineView`, `VaultResultsList`) и правая панель `VaultSourcePeekPanel`
 - [x] **A8** Тесты Vitest, аудит инвариантов (`AUDIT_ISSUES: 0`), релиз `v0.6.0` и сборка Windows `.exe`
+
+## Сайт v0.7 — редизайн лендинга в стиле Notion.com (`site/`)
+- [x] **S1** Шрифт Inter Variable, `iconoir-react`, токены палитры Notion (light/dark), модульный CSS
+- [x] **S2** i18n: словари EN/RU/DE, маршруты `/`, `/ru`, `/de`, автоопределение языка, `hreflang`
+- [x] **S3** Навигация (blur, языковое меню) и hero с parallax-фрагментами
+- [x] **S4** `ShotCrop` (кадрирование реальных скриншотов) и вкладки возможностей с автопрогрессом
+- [x] **S5** Zoom-история «От ответа к источнику», сетка возможностей, глобус, CTA
+- [x] **S6** Footer: переключатель темы, выбор языка, колонки ссылок
+- [ ] **S7** `tsc --noEmit`, `build`, визуальная проверка (light/dark, мобильный), пуш

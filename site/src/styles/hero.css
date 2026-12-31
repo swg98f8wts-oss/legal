@@ -1,0 +1,99 @@
+/* Hero copy and layered parallax stage. */
+.hero {
+  padding: clamp(56px, 9vw, 112px) 0 0;
+  scroll-margin-top: 72px;
+}
+
+.hero-copy {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.hero h1 {
+  max-width: 15ch;
+}
+
+.hero h1 .word {
+  display: inline-block;
+  margin-right: 0.24em;
+  will-change: transform, opacity, filter;
+}
+
+.hero h1 .word:last-child {
+  margin-right: 0;
+}
+
+.hero-lead {
+  max-width: 40em;
+  margin-top: 24px;
+}
+
+.hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 32px;
+}
+
+.hero-note {
+  margin-top: 18px;
+  font-size: 14px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-stage {
+  position: relative;
+  margin-top: clamp(56px, 7vw, 88px);
+  perspective: 1600px;
+}
+
+.hero-tile {
+  padding: clamp(28px, 5vw, 64px) clamp(20px, 6vw, 80px) 0;
+  border-radius: var(--r-xl);
+  height: clamp(320px, 52vw, 640px);
+  will-change: transform;
+}
+
+.hero-shot {
+  transform-origin: 50% 0%;
+  will-change: transform;
+}
+
+.float {
+  position: absolute;
+  z-index: 2;
+  will-change: transform;
+}
+
+.float .shot {
+  border-radius: var(--r-sm);
+}
+
+.float-pill {
+  left: clamp(-24px, -2vw, 0px);
+  top: 46%;
+  width: clamp(260px, 34vw, 420px);
+}
+
+.float-cells {
+  right: clamp(-24px, -2vw, 0px);
+  top: 62%;
+  width: clamp(200px, 26vw, 320px);
+}
+
+@media (max-width: 720px) {
+  .float-pill {
+    left: 8px;
+    top: 58%;
+    width: 64%;
+  }
+
+  .float-cells {
+    right: 8px;
+    top: 76%;
+    width: 48%;
+  }
+}

@@ -42,5 +42,5 @@ export function useTheme() {
     );
   };
 
-  return { preference, theme, cycle };
+  return { preference, theme, cycle, setPreference };
 }

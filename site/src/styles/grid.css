@@ -1,0 +1,117 @@
+/* Feature grid tiles. */
+.grid-big {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 48px;
+}
+
+.grid-tile {
+  display: flex;
+  flex-direction: column;
+  height: clamp(440px, 40vw, 540px);
+  padding: 28px 28px 0;
+}
+
+.grid-text {
+  display: grid;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.grid-text .subtitle {
+  font-size: 20px;
+}
+
+.grid-text .body {
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+
+.grid-shot {
+  margin-top: auto;
+  padding-top: 28px;
+  will-change: transform;
+  transition: filter 0.4s var(--ease-out);
+}
+
+.grid-shot .shot {
+  transition: transform 0.6s var(--ease-out), box-shadow 0.6s var(--ease-out);
+}
+
+.grid-tile:hover .grid-shot .shot {
+  transform: translateY(-6px) scale(1.015);
+}
+
+/* Wide crop bleeds off the right edge; tall crops bleed off the bottom. */
+.grid-shot-citations {
+  width: 175%;
+  margin-bottom: 72px;
+}
+
+.grid-shot-flags,
+.grid-shot-editAgent {
+  width: 100%;
+  margin-bottom: -96px;
+}
+
+.grid-small {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.small-tile {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 28px;
+  border-radius: var(--r-lg);
+  background: var(--bg-soft);
+  transition: background-color 0.3s var(--ease-out), transform 0.4s var(--ease-out);
+}
+
+.small-tile:hover {
+  transform: translateY(-3px);
+}
+
+.small-tile .chip {
+  margin-bottom: 8px;
+}
+
+.small-tile h3 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+}
+
+.small-tile p {
+  font-size: 15.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+
+@media (max-width: 960px) {
+  .grid-big,
+  .grid-small {
+    grid-template-columns: 1fr;
+  }
+
+  .grid-tile {
+    height: auto;
+    min-height: 420px;
+  }
+
+  .grid-shot-citations {
+    width: 130%;
+  }
+
+  .grid-shot-flags,
+  .grid-shot-editAgent {
+    width: min(100%, 420px);
+    margin-bottom: -120px;
+  }
+}

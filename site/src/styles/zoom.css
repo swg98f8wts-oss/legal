@@ -1,0 +1,143 @@
+/* Pinned zoom story. */
+.zoom-track {
+  position: relative;
+  height: 340vh;
+}
+
+.zoom-sticky {
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-template-columns: minmax(280px, 0.78fr) minmax(0, 1.22fr);
+  align-items: center;
+  gap: clamp(32px, 5vw, 72px);
+  height: 100vh;
+  min-height: 560px;
+  padding-top: 64px;
+}
+
+.zoom-copy {
+  display: grid;
+  gap: 36px;
+}
+
+.zoom-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zoom-steps li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  opacity: 0.45;
+  transition: opacity 0.5s var(--ease-out), background-color 0.5s var(--ease-out);
+}
+
+.zoom-steps li.done {
+  opacity: 0.6;
+}
+
+.zoom-steps li.active {
+  opacity: 1;
+  background: var(--bg-soft);
+}
+
+.zoom-index {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--tile-purple);
+  color: var(--c-purple);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoom-steps h3 {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 28px;
+}
+
+.zoom-steps p {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.zoom-stage {
+  padding: clamp(16px, 3vw, 36px);
+  border-radius: var(--r-xl);
+}
+
+.zoom-frame {
+  aspect-ratio: 16 / 10;
+}
+
+.zoom-canvas {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.zoom-canvas img {
+  width: 100%;
+  height: 100%;
+}
+
+.zoom-static-row {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.2fr);
+  gap: 40px;
+  align-items: center;
+  margin-top: 56px;
+}
+
+.zoom-static-row .body {
+  margin-top: 8px;
+}
+
+@media (max-width: 960px) {
+  .zoom-track {
+    height: 300vh;
+  }
+
+  .zoom-sticky {
+    grid-template-columns: 1fr;
+    align-content: center;
+    gap: 24px;
+  }
+
+  .zoom-copy {
+    gap: 16px;
+  }
+
+  .zoom-copy .lead {
+    display: none;
+  }
+
+  .zoom-steps li:not(.active) {
+    display: none;
+  }
+
+  .zoom-steps li.active {
+    background: transparent;
+    padding: 0;
+  }
+
+  .zoom-static-row {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
