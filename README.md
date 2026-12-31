@@ -39,12 +39,12 @@
 
 ## Screenshots
 
-<img src="docs/screenshots/assistant.png" alt="AI assistant answering a question about a services agreement, with inline citations to the source documents" width="100%">
+<img src="docs/screenshots/assistant.svg" alt="AI assistant answering a question about a services agreement, with inline citations to the source documents" width="100%">
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/table-review.png" alt="Table Review comparing the key terms of several contracts, with source locations and items flagged for review"></td>
-    <td width="50%"><img src="docs/screenshots/editor.png" alt="Document editor showing a services agreement on an A4 page, with the AI panel open"></td>
+    <td width="50%"><img src="docs/screenshots/table-review.svg" alt="Table Review comparing the key terms of several contracts, with source locations and items flagged for review"></td>
+    <td width="50%"><img src="docs/screenshots/editor.svg" alt="Document editor showing a services agreement on an A4 page, with the AI panel open"></td>
   </tr>
 </table>
 

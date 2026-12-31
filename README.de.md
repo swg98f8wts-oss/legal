@@ -39,12 +39,12 @@
 
 ## Screenshots
 
-<img src="docs/screenshots/assistant.png" alt="KI-Assistent beantwortet eine Frage zu einem Dienstleistungsvertrag mit Quellenverweisen auf die Dokumente" width="100%">
+<img src="docs/screenshots/assistant.svg" alt="KI-Assistent beantwortet eine Frage zu einem Dienstleistungsvertrag mit Quellenverweisen auf die Dokumente" width="100%">
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/table-review.png" alt="Tabellenprüfung der wesentlichen Bedingungen mehrerer Verträge mit Fundstellen und markierten Prüfpunkten"></td>
-    <td width="50%"><img src="docs/screenshots/editor.png" alt="Dokumenteneditor mit einem Dienstleistungsvertrag auf einer A4-Seite und geöffnetem KI-Bereich"></td>
+    <td width="50%"><img src="docs/screenshots/table-review.svg" alt="Tabellenprüfung der wesentlichen Bedingungen mehrerer Verträge mit Fundstellen und markierten Prüfpunkten"></td>
+    <td width="50%"><img src="docs/screenshots/editor.svg" alt="Dokumenteneditor mit einem Dienstleistungsvertrag auf einer A4-Seite und geöffnetem KI-Bereich"></td>
   </tr>
 </table>
 
