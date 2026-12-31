@@ -117,7 +117,8 @@ export function DottedGlobe({ theme, reducedMotion }: Props) {
 
     const resize = () => {
       const parent = canvas.parentElement;
-      const size = Math.min(parent?.clientWidth ?? 520, 560);
+      const available = parent?.clientWidth ?? 520;
+      const size = Math.max(220, Math.min(available, 520));
       width = size;
       height = size;
       radius = size / 2.18;
@@ -125,7 +126,7 @@ export function DottedGlobe({ theme, reducedMotion }: Props) {
       canvas.width = Math.round(size * dpr);
       canvas.height = Math.round(size * dpr);
       canvas.style.width = `${size}px`;
-      canvas.style.height = `${size}px`;
+      canvas.style.height = "auto";
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
       projection.scale(radius).translate([width / 2, height / 2]);
     };

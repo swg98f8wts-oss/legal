@@ -11,17 +11,23 @@
 .globe-copy {
   display: grid;
   gap: 16px;
+  min-width: 0;
 }
 
 .globe-stage {
   display: grid;
   place-items: center;
+  min-width: 0;
+  width: 100%;
   min-height: 460px;
 }
 
 .globe-stage canvas {
+  display: block;
   width: min(100%, 520px);
+  max-width: 100%;
   height: auto;
+  aspect-ratio: 1 / 1;
   cursor: grab;
   touch-action: none;
 }
@@ -135,11 +141,15 @@
 @media (max-width: 860px) {
   .globe-tile,
   .open-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .globe-tile {
+    padding: 28px 20px;
   }
 
   .globe-stage {
-    min-height: 320px;
+    min-height: 280px;
   }
 
   .open-copy {
