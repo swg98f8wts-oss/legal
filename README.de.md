@@ -39,37 +39,22 @@
 
 ## Screenshots
 
-<!--
-  Speichern Sie Screenshots mit fiktiven oder anonymisierten Daten unter docs/screenshots/
-  und entfernen Sie anschließend diesen Kommentarrahmen.
-
-
-<img src="docs/screenshots/assistant.png" alt="KI-Assistent beantwortet eine Rechtsfrage mit Quellenangaben" width="100%">
+<img src="docs/screenshots/assistant.png" alt="KI-Assistent beantwortet eine Frage zu einem Dienstleistungsvertrag mit Quellenverweisen auf die Dokumente" width="100%">
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/vault.png" alt="Vault: Fragen an eine Dokumentensammlung"></td>
-    <td width="50%"><img src="docs/screenshots/table-review.png" alt="Tabellenprüfung: Extraktion von Bedingungen aus mehreren Verträgen"></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/editor.png" alt="Dokumenteneditor mit geöffnetem KI-Bereich"></td>
-    <td width="50%"><img src="docs/screenshots/legislation.png" alt="Gesetzdatenbank mit einer Vorschrift und zugehöriger Rechtsprechung"></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/clients.png" alt="Mandantendatensatz mit verknüpften Dokumenten und Dateien"></td>
-    <td width="50%"><img src="docs/screenshots/dark-mode.png" alt="Legal im dunklen Design"></td>
+    <td width="50%"><img src="docs/screenshots/table-review.png" alt="Tabellenprüfung der wesentlichen Bedingungen mehrerer Verträge mit Fundstellen und markierten Prüfpunkten"></td>
+    <td width="50%"><img src="docs/screenshots/editor.png" alt="Dokumenteneditor mit einem Dienstleistungsvertrag auf einer A4-Seite und geöffnetem KI-Bereich"></td>
   </tr>
 </table>
--->
 
-*Screenshots folgen in Kürze. Bis dahin können Sie die [Anwendung erstellen und starten](#erste-schritte), um die Oberfläche kennenzulernen.*
+*Die Screenshots zeigen fiktive Demodaten. Die Oberfläche ist derzeit nur in einer Sprache verfügbar.*
+
+Weitere Screenshots folgen.
 
 | Geplante Abbildung | Inhalt |
 | --- | --- |
-| <code>docs/screenshots/assistant.png</code> | Der KI-Assistent beantwortet eine Rechtsfrage mit Quellenverweisen und zeigt eine Vorschau der zitierten Vorschrift. |
 | <code>docs/screenshots/vault.png</code> | Ein Vault mit Akten: eine Frage, eine belegte Antwort und daneben das Quelldokument. |
-| <code>docs/screenshots/table-review.png</code> | Tabellarischer Vergleich mehrerer Verträge: Parteien, Preise, Kündigung und markierte Punkte. |
-| <code>docs/screenshots/editor.png</code> | Der Dokumenteneditor mit A4-Seite und geöffnetem KI-Bereich. |
 | <code>docs/screenshots/legislation.png</code> | Die Suche in Gesetzen und eine Vorschrift neben zugehörigen Gerichtsentscheidungen. |
 | <code>docs/screenshots/clients.png</code> | Ein Mandantenprofil mit verknüpften Dokumenten und angehängten Dateien. |
 | <code>docs/screenshots/dark-mode.png</code> | Derselbe Arbeitsbereich im dunklen Design. |

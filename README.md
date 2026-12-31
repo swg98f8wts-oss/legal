@@ -39,37 +39,22 @@
 
 ## Screenshots
 
-<!--
-  Save screenshots to docs/screenshots/ using fictional or anonymized data,
-  then remove this comment wrapper.
-
-
-<img src="docs/screenshots/assistant.png" alt="AI assistant answering a legal question with inline citations" width="100%">
+<img src="docs/screenshots/assistant.png" alt="AI assistant answering a question about a services agreement, with inline citations to the source documents" width="100%">
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/vault.png" alt="Vault: asking questions across a document collection"></td>
-    <td width="50%"><img src="docs/screenshots/table-review.png" alt="Table Review: extracting terms from several contracts"></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/editor.png" alt="Document editor with the AI panel open"></td>
-    <td width="50%"><img src="docs/screenshots/legislation.png" alt="Legislation database showing an article and related case law"></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/clients.png" alt="Client record with linked documents and files"></td>
-    <td width="50%"><img src="docs/screenshots/dark-mode.png" alt="Legal in dark mode"></td>
+    <td width="50%"><img src="docs/screenshots/table-review.png" alt="Table Review comparing the key terms of several contracts, with source locations and items flagged for review"></td>
+    <td width="50%"><img src="docs/screenshots/editor.png" alt="Document editor showing a services agreement on an A4 page, with the AI panel open"></td>
   </tr>
 </table>
--->
 
-*Screenshots will be added soon. In the meantime, you can [build and run the app](#getting-started) to explore the interface.*
+*Shown with fictional demo data. The interface is currently available in one language.*
+
+More screenshots will be added soon.
 
 | Planned image | What it will show |
 | --- | --- |
-| <code>docs/screenshots/assistant.png</code> | The AI assistant answering a research question, with inline source citations and a preview of the cited provision. |
 | <code>docs/screenshots/vault.png</code> | A Vault collection of case files, with a question and a cited answer beside the source document. |
-| <code>docs/screenshots/table-review.png</code> | Table Review comparing several contracts: parties, prices, termination, and flagged items. |
-| <code>docs/screenshots/editor.png</code> | The document editor on an A4 page, with the AI editing panel open. |
 | <code>docs/screenshots/legislation.png</code> | Searching legislation and reading an article next to related court decisions. |
 | <code>docs/screenshots/clients.png</code> | A client profile with linked documents and attached files. |
 | <code>docs/screenshots/dark-mode.png</code> | The same workspace in the dark theme. |
