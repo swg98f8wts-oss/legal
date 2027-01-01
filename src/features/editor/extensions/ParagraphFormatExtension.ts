@@ -147,24 +147,32 @@ export const ParagraphFormatExtension = Extension.create({
           return this.editor.commands.sinkListItem("listItem");
         }
         const { $from, empty } = this.editor.state.selection;
-        if (empty && $from.parentOffset === 0) {
+        if (empty && $from.parentOffset === 0 && $from.parent.textContent.trim().length > 0) {
           const node = this.editor.isActive("heading") ? "heading" : "paragraph";
           const attrs = this.editor.getAttributes(node);
           if (!attrs.firstLineIndent) {
             this.editor.commands.updateAttributes(node, { firstLineIndent: "1.25cm" });
-          } else {
-            const curLeft = parseFloat(String(attrs.indentLeft || "0")) || 0;
-            this.editor.commands.updateAttributes(node, { indentLeft: `${Math.min(5, curLeft + 1.25)}cm` });
+            return true;
           }
-          return true;
         }
-        this.editor.commands.insertContent("\u00A0\u00A0\u00A0\u00A0");
+        this.editor.chain().focus().command(({ tr, dispatch }) => {
+          if (dispatch) tr.insertText("\t");
+          return true;
+        }).run();
         return true;
       },
       "Shift-Tab": () => {
         if (this.editor.isActive("table") && this.editor.commands.goToPreviousCell()) return true;
         if (this.editor.can().liftListItem("listItem")) {
           return this.editor.commands.liftListItem("listItem");
+        }
+        const { from, empty } = this.editor.state.selection;
+        if (empty && from > 1) {
+          const prevChar = this.editor.state.doc.textBetween(from - 1, from, "");
+          if (prevChar === "\t") {
+            this.editor.chain().focus().deleteRange({ from: from - 1, to: from }).run();
+            return true;
+          }
         }
         const node = this.editor.isActive("heading") ? "heading" : "paragraph";
         const attrs = this.editor.getAttributes(node);

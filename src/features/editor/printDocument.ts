@@ -18,7 +18,9 @@ function escapeHtml(text: string): string {
 }
 
 function stripScreenPagePush(html: string): string {
-  return html.replace(/--page-push\s*:\s*[^;"']+;?/gi, "");
+  return html
+    .replace(/--(?:page|row)-push\s*:\s*[^;"']+;?/gi, "")
+    .replace(/\sdata-page-pushed="[^"]*"/gi, "");
 }
 
 function buildPrintCss(sheetFont: string, margins: PageMargins, align: HeaderFooterConfig["align"]): string {
@@ -46,7 +48,7 @@ table.print-shell > tbody > tr > td { border: none; }
   text-align: ${align}; font-size: 10pt; color: #6B6760; vertical-align: middle;
 }
 .print-body-cell { padding: 0 ${margins.rightMm}mm 0 ${margins.leftMm}mm; vertical-align: top; }
-.print-prose { width: 100%; overflow-wrap: break-word; color: #0F0E0D; }
+.print-prose { width: 100%; overflow-wrap: break-word; color: #0F0E0D; white-space: break-spaces; tab-size: 48px; }
 .print-prose > * { margin-top: var(--space-before, 0pt); }
 .print-prose p { margin-bottom: var(--space-after, 8pt); }
 .print-prose h1 { font-size: 15pt; font-weight: 700; margin-top: var(--space-before, 14pt); margin-bottom: var(--space-after, 8pt); break-after: avoid; page-break-after: avoid; }

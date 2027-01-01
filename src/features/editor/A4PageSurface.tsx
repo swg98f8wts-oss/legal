@@ -3,7 +3,7 @@ import type { Editor } from "@tiptap/react";
 import { formatPageNumber, type HeaderFooterConfig } from "@/features/editor/HeaderFooterBar";
 import type { PageMargins } from "@/features/editor/MarginsModal";
 import {
-  A4_HEIGHT_PX, A4_WIDTH_PX, applyA4BlockPagination, MM_TO_PX,
+  A4_HEIGHT_PX, A4_WIDTH_PX, applyA4BlockPagination, getSheetOffsetTop, MM_TO_PX,
   PAGE_GAP_PX, pageNumberForOffset,
 } from "@/features/editor/pageLayout";
 
@@ -53,7 +53,7 @@ export function A4PageSurface({
         el = el.parentElement;
       }
       if (el && el.parentElement?.classList.contains("ProseMirror")) {
-        return pageNumberForOffset(el.offsetTop, total);
+        return pageNumberForOffset(getSheetOffsetTop(el, editorWrapRef.current), total);
       }
     } catch {
       // ignore during unmounted/jsdom selection transitions
@@ -66,7 +66,7 @@ export function A4PageSurface({
     if (!wrap) return;
     const prose = wrap.querySelector<HTMLElement>(".ProseMirror");
     if (!prose) return;
-    const { pageCount: next } = applyA4BlockPagination(prose, topPx, bottomPx);
+    const { pageCount: next } = applyA4BlockPagination(prose, topPx, bottomPx, wrap);
     pageCountRef.current = next;
     setPageCount(next);
     onPagesChange(computeCurrentPage(next), next);
@@ -137,7 +137,7 @@ export function A4PageSurface({
         {children}
       </div>
 
-      {/* Interactive double-click header/footer bands (stay behind ProseMirror unless actively editing) + crisp inter-page gap masks */}
+      {/* Header/footer bands (stay behind ProseMirror unless actively editing) */}
       <div className={`no-print pointer-events-none absolute inset-0 flex flex-col ${headerFooterOpen ? "z-20" : "z-[5]"}`}>
         {Array.from({ length: pageCount }, (_, idx) => {
           const pageNum = idx + 1;
@@ -151,7 +151,11 @@ export function A4PageSurface({
                 <div
                   onDoubleClick={() => onOpenHeaderFooter("header")}
                   title="Двойной клик — верхний колонтитул"
-                  className={["pointer-events-auto flex cursor-pointer items-center px-10 text-[10pt] select-none", alignClass, headerFooterOpen ? "border-b border-dashed border-[var(--paper-border)]" : "hover:bg-black/[0.03]"].join(" ")}
+                  className={[
+                    headerFooterOpen ? "pointer-events-auto border-b border-dashed border-[var(--paper-border)]" : "pointer-events-none",
+                    "flex cursor-pointer items-center px-10 text-[10pt] select-none",
+                    alignClass,
+                  ].join(" ")}
                   style={{ height: `${Math.max(24, topPx - 6)}px`, color: "var(--paper-muted)" }}
                 >
                   {topLabel || (headerFooterOpen ? "Верхний колонтитул" : "")}
@@ -159,19 +163,35 @@ export function A4PageSurface({
                 <div
                   onDoubleClick={() => onOpenHeaderFooter("footer")}
                   title="Двойной клик — нижний колонтитул"
-                  className={["pointer-events-auto flex cursor-pointer items-center px-10 text-[10pt] select-none", alignClass, headerFooterOpen ? "border-t border-dashed border-[var(--paper-border)]" : "hover:bg-black/[0.03]"].join(" ")}
+                  className={[
+                    headerFooterOpen ? "pointer-events-auto border-t border-dashed border-[var(--paper-border)]" : "pointer-events-none",
+                    "flex cursor-pointer items-center px-10 text-[10pt] select-none",
+                    alignClass,
+                  ].join(" ")}
                   style={{ height: `${Math.max(24, bottomPx - 6)}px`, color: "var(--paper-muted)" }}
                 >
                   {bottomLabel || (headerFooterOpen ? "Нижний колонтитул" : "")}
                 </div>
               </div>
               {pageNum < pageCount && (
-                <div className="pointer-events-none z-20 w-full bg-[var(--bg-canvas)]" style={{ height: `${PAGE_GAP_PX}px` }} />
+                <div className="pointer-events-none w-full" style={{ height: `${PAGE_GAP_PX}px` }} />
               )}
             </div>
           );
         })}
       </div>
+
+      {/* Crisp opaque inter-page gap masks always above content so gaps stay clean */}
+      {pageCount > 1 && (
+        <div className="no-print pointer-events-none absolute inset-0 z-20 flex flex-col">
+          {Array.from({ length: pageCount - 1 }, (_, idx) => (
+            <div key={`gap-${idx + 1}`} className="pointer-events-none shrink-0">
+              <div style={{ height: `${A4_HEIGHT_PX}px` }} />
+              <div className="w-full bg-[var(--bg-canvas)]" style={{ height: `${PAGE_GAP_PX}px` }} />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

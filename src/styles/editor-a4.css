@@ -74,6 +74,8 @@
   min-height: 920px;
   font-size: 12pt;
   line-height: 1.5;
+  white-space: break-spaces;
+  tab-size: 48px;
   color: var(--paper-fg, var(--text-primary));
   caret-color: var(--paper-fg, var(--text-primary));
 }
@@ -94,6 +96,7 @@
 .tiptap-a4 .ProseMirror strong, .tiptap-a4 .ProseMirror b { font-weight: 700; }
 .tiptap-a4 .ProseMirror ul { list-style: disc; padding-left: 20pt; margin-bottom: 8pt; }
 .tiptap-a4 .ProseMirror ol { list-style: decimal; padding-left: 20pt; margin-bottom: 8pt; }
+.tiptap-a4 .ProseMirror li { margin-top: var(--page-push, 0px); }
 
 .tiptap-a4 .ProseMirror hr.manual-page-break {
   border: none;
@@ -133,7 +136,8 @@
 .tiptap-a4 .ProseMirror ol[data-list-style="roman"] ol ol { list-style-type: decimal; }
 
 .tiptap-a4 .ProseMirror table {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
   width: 100%;
   max-width: 100%;
@@ -142,12 +146,42 @@
 }
 .tiptap-a4 .ProseMirror th, .tiptap-a4 .ProseMirror td {
   position: relative;
-  border: 1px solid var(--paper-border, var(--border-hairline));
+  border: 0;
+  border-top: var(--row-push, 0px) solid transparent;
+  background-clip: padding-box;
+  box-shadow:
+    inset -1px 0 0 var(--paper-border, var(--border-hairline)),
+    inset 0 -1px 0 var(--paper-border, var(--border-hairline));
   padding: 5pt 7pt;
   vertical-align: top;
   min-width: 36px;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+.tiptap-a4 .ProseMirror th:first-child, .tiptap-a4 .ProseMirror td:first-child {
+  box-shadow:
+    inset 1px 0 0 var(--paper-border, var(--border-hairline)),
+    inset -1px 0 0 var(--paper-border, var(--border-hairline)),
+    inset 0 -1px 0 var(--paper-border, var(--border-hairline));
+}
+.tiptap-a4 .ProseMirror tr:first-child > th,
+.tiptap-a4 .ProseMirror tr:first-child > td,
+.tiptap-a4 .ProseMirror tr[data-page-pushed="true"] > th,
+.tiptap-a4 .ProseMirror tr[data-page-pushed="true"] > td {
+  box-shadow:
+    inset 0 1px 0 var(--paper-border, var(--border-hairline)),
+    inset -1px 0 0 var(--paper-border, var(--border-hairline)),
+    inset 0 -1px 0 var(--paper-border, var(--border-hairline));
+}
+.tiptap-a4 .ProseMirror tr:first-child > th:first-child,
+.tiptap-a4 .ProseMirror tr:first-child > td:first-child,
+.tiptap-a4 .ProseMirror tr[data-page-pushed="true"] > th:first-child,
+.tiptap-a4 .ProseMirror tr[data-page-pushed="true"] > td:first-child {
+  box-shadow:
+    inset 1px 0 0 var(--paper-border, var(--border-hairline)),
+    inset 0 1px 0 var(--paper-border, var(--border-hairline)),
+    inset -1px 0 0 var(--paper-border, var(--border-hairline)),
+    inset 0 -1px 0 var(--paper-border, var(--border-hairline));
 }
 .tiptap-a4 .ProseMirror th { background-color: var(--paper-surface, var(--bg-surface)); font-weight: 700; }
 .tiptap-a4 .ProseMirror .column-resize-handle {
@@ -170,5 +204,8 @@
   .tiptap-a4 { width: 210mm !important; min-height: auto !important; margin: 0 !important; zoom: 1 !important; background: #FFFFFF !important; color: #0F0E0D !important; }
   .tiptap-a4 .ProseMirror { display: block !important; min-height: auto !important; color: #0F0E0D !important; }
   .tiptap-a4 .ProseMirror > * { margin-top: var(--space-before, 0pt) !important; }
+  .tiptap-a4 .ProseMirror li { margin-top: 0 !important; }
+  .tiptap-a4 .ProseMirror table { border-collapse: collapse !important; }
+  .tiptap-a4 .ProseMirror th, .tiptap-a4 .ProseMirror td { border: 1px solid #C5C2BC !important; box-shadow: none !important; }
   hr.manual-page-break { break-after: page; page-break-after: always; visibility: hidden; }
 }
