@@ -9,10 +9,7 @@ export interface PageLayoutResult {
 }
 
 /**
- * Measures an element's unzoomed vertical offset relative to `sheetRoot` (A4 top = 0).
- * Correctly accounts for ProseMirror's `position: relative` (which shifts child `offsetTop`
- * by `-topPx`) and nested `<table>`/`<tr>` offsetParents, while staying compatible with
- * detached DOM nodes in unit tests.
+ * Fallback offsetTop walker used in JSDOM (where getBoundingClientRect returns zeros).
  */
 export function getSheetOffsetTop(el: HTMLElement, sheetRoot: HTMLElement | null): number {
   let top = 0;
@@ -29,17 +26,39 @@ export function getSheetOffsetTop(el: HTMLElement, sheetRoot: HTMLElement | null
   return top;
 }
 
+interface LayoutMeasurer {
+  getTop: (el: HTMLElement) => number;
+  getHeight: (el: HTMLElement) => number;
+}
+
+function createMeasurer(sheetRoot: HTMLElement | null): LayoutMeasurer {
+  if (sheetRoot && typeof sheetRoot.getBoundingClientRect === "function") {
+    const rootRect = sheetRoot.getBoundingClientRect();
+    if (rootRect.width > 10) {
+      const scale = rootRect.width / A4_WIDTH_PX;
+      return {
+        getTop: (el) => (el.getBoundingClientRect().top - sheetRoot.getBoundingClientRect().top) / scale,
+        getHeight: (el) => el.getBoundingClientRect().height / scale,
+      };
+    }
+  }
+  return {
+    getTop: (el) => getSheetOffsetTop(el, sheetRoot),
+    getHeight: (el) => el.offsetHeight,
+  };
+}
+
 function paginateElementPush(
   el: HTMLElement,
-  sheetRoot: HTMLElement | null,
+  m: LayoutMeasurer,
   topPx: number,
   bottomPx: number,
   usableHeight: number,
   cssVar: "--page-push" | "--row-push",
   markRowAttr = false,
 ): number {
-  let relTop = getSheetOffsetTop(el, sheetRoot);
-  const height = el.offsetHeight;
+  let relTop = m.getTop(el);
+  const height = m.getHeight(el);
 
   let pageIdx = Math.max(0, Math.floor(relTop / PAGE_STRIDE_PX));
   const pageContentTop = pageIdx * PAGE_STRIDE_PX + topPx;
@@ -49,7 +68,7 @@ function paginateElementPush(
     const delta = Math.ceil(pageContentTop - relTop);
     el.style.setProperty(cssVar, `${delta}px`);
     if (markRowAttr) el.setAttribute("data-page-pushed", "true");
-    relTop = cssVar === "--row-push" ? relTop + delta : getSheetOffsetTop(el, sheetRoot);
+    relTop = cssVar === "--row-push" ? relTop + delta : m.getTop(el);
   }
 
   const crossesBottom =
@@ -67,13 +86,15 @@ function paginateElementPush(
     }
   }
 
-  const finalBottom = getSheetOffsetTop(el, sheetRoot) + el.offsetHeight;
+  const finalBottom = m.getTop(el) + m.getHeight(el);
   return Math.max(pageIdx, Math.floor(Math.max(0, finalBottom - 2) / PAGE_STRIDE_PX));
 }
 
 /**
  * Computes deterministic Word-like A4 page breaks across ProseMirror blocks,
- * multi-page tables (row-by-row via `--row-push`), and tall lists (`li`).
+ * multi-row tables (row-by-row via `--row-push`), and multi-item lists (`li`).
+ * Uses zoom-normalized `getBoundingClientRect()` relative to the A4 sheet in real browsers
+ * (immune to offsetParent, CSS zoom, and DPI quirks) with JSDOM fallback.
  */
 export function applyA4BlockPagination(
   proseMirrorEl: HTMLElement,
@@ -87,6 +108,7 @@ export function applyA4BlockPagination(
   if (children.length === 0) return { pageCount: 1 };
 
   const root = sheetRoot ?? proseMirrorEl.parentElement;
+  const m = createMeasurer(root);
 
   // Reset all previous screen page pushes before measuring natural layout
   for (const el of children) {
@@ -109,14 +131,14 @@ export function applyA4BlockPagination(
   for (let i = 0; i < children.length; i += 1) {
     const el = children[i];
     const isManualBreak = el.hasAttribute("data-page-break");
-    const relTop = getSheetOffsetTop(el, root);
-    const height = el.offsetHeight;
+    const relTop = m.getTop(el);
+    const height = m.getHeight(el);
     const pageIdx = Math.max(0, Math.floor(relTop / PAGE_STRIDE_PX));
 
     if (isManualBreak) {
       const nextEl = children[i + 1];
       if (nextEl) {
-        const nextTop = getSheetOffsetTop(nextEl, root);
+        const nextTop = m.getTop(nextEl);
         const targetTop = (pageIdx + 1) * PAGE_STRIDE_PX + topPx;
         const delta = Math.max(0, Math.ceil(targetTop - nextTop));
         if (delta > 0) {
@@ -129,13 +151,15 @@ export function applyA4BlockPagination(
     }
 
     if (el.hasAttribute("data-pushed-page")) {
-      const pushedPage = Math.max(0, Math.floor(getSheetOffsetTop(el, root) / PAGE_STRIDE_PX));
+      const pushedPage = Math.max(0, Math.floor(m.getTop(el) / PAGE_STRIDE_PX));
       maxPageIndex = Math.max(maxPageIndex, pushedPage);
-      // Still paginate rows/items if the pushed block itself spans multiple pages
       const tableEl = el.tagName === "TABLE" ? el : el.querySelector<HTMLElement>("table");
-      if (tableEl && el.offsetHeight > usableHeight) {
-        for (const row of tableEl.querySelectorAll<HTMLElement>("tr")) {
-          maxPageIndex = Math.max(maxPageIndex, paginateElementPush(row, root, topPx, bottomPx, usableHeight, "--row-push", true));
+      if (tableEl) {
+        const rows = Array.from(tableEl.querySelectorAll<HTMLElement>("tr"));
+        if (rows.length > 1) {
+          for (const row of rows) {
+            maxPageIndex = Math.max(maxPageIndex, paginateElementPush(row, m, topPx, bottomPx, usableHeight, "--row-push", true));
+          }
         }
       }
       continue;
@@ -143,34 +167,40 @@ export function applyA4BlockPagination(
 
     const tableEl = el.tagName === "TABLE" ? el : el.querySelector<HTMLElement>("table");
     if (tableEl) {
+      const rows = Array.from(tableEl.querySelectorAll<HTMLElement>("tr"));
       const pageContentBottom = pageIdx * PAGE_STRIDE_PX + (A4_HEIGHT_PX - bottomPx);
-      if (relTop + height > pageContentBottom + 1 && height > usableHeight) {
-        // Multi-page table: align top if in top margin, then break cleanly row-by-row
+      if (relTop + height > pageContentBottom + 1 && rows.length > 1) {
         const pageContentTop = pageIdx * PAGE_STRIDE_PX + topPx;
         if (relTop < pageContentTop - 1) {
           el.style.setProperty("--page-push", `${Math.ceil(pageContentTop - relTop)}px`);
         }
-        for (const row of tableEl.querySelectorAll<HTMLElement>("tr")) {
-          maxPageIndex = Math.max(maxPageIndex, paginateElementPush(row, root, topPx, bottomPx, usableHeight, "--row-push", true));
+        for (const row of rows) {
+          maxPageIndex = Math.max(maxPageIndex, paginateElementPush(row, m, topPx, bottomPx, usableHeight, "--row-push", true));
         }
         continue;
       }
     }
 
-    if ((el.tagName === "UL" || el.tagName === "OL") && height > usableHeight) {
-      const pageContentTop = pageIdx * PAGE_STRIDE_PX + topPx;
-      if (relTop < pageContentTop - 1) {
-        el.style.setProperty("--page-push", `${Math.ceil(pageContentTop - relTop)}px`);
+    if (el.tagName === "UL" || el.tagName === "OL") {
+      const items = Array.from(el.children).filter(
+        (c): c is HTMLElement => c instanceof HTMLElement && c.tagName === "LI",
+      );
+      const pageContentBottom = pageIdx * PAGE_STRIDE_PX + (A4_HEIGHT_PX - bottomPx);
+      if (relTop + height > pageContentBottom + 1 && items.length > 1) {
+        const pageContentTop = pageIdx * PAGE_STRIDE_PX + topPx;
+        if (relTop < pageContentTop - 1) {
+          el.style.setProperty("--page-push", `${Math.ceil(pageContentTop - relTop)}px`);
+        }
+        for (const li of items) {
+          maxPageIndex = Math.max(maxPageIndex, paginateElementPush(li, m, topPx, bottomPx, usableHeight, "--page-push"));
+        }
+        continue;
       }
-      for (const li of Array.from(el.children).filter((c): c is HTMLElement => c instanceof HTMLElement && c.tagName === "LI")) {
-        maxPageIndex = Math.max(maxPageIndex, paginateElementPush(li, root, topPx, bottomPx, usableHeight, "--page-push"));
-      }
-      continue;
     }
 
     maxPageIndex = Math.max(
       maxPageIndex,
-      paginateElementPush(el, root, topPx, bottomPx, usableHeight, "--page-push"),
+      paginateElementPush(el, m, topPx, bottomPx, usableHeight, "--page-push"),
     );
   }
 

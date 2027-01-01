@@ -34,10 +34,13 @@ export function A4PageSurface({
   onPagesChange,
   children,
 }: A4PageSurfaceProps) {
+  const sheetRef = useRef<HTMLDivElement>(null);
   const editorWrapRef = useRef<HTMLDivElement>(null);
   const [pageCount, setPageCount] = useState(1);
   const pageCountRef = useRef(1);
   const rafRef = useRef<number | null>(null);
+  const isPaginatingRef = useRef(false);
+  const mutRef = useRef<MutationObserver | null>(null);
 
   const topPx = Math.round(margins.topMm * MM_TO_PX);
   const rightPx = Math.round(margins.rightMm * MM_TO_PX);
@@ -63,16 +66,24 @@ export function A4PageSurface({
 
   const runPagination = useCallback(() => {
     const wrap = editorWrapRef.current;
-    if (!wrap) return;
+    const sheet = sheetRef.current ?? wrap;
+    if (!wrap || !sheet) return;
     const prose = wrap.querySelector<HTMLElement>(".ProseMirror");
     if (!prose) return;
-    const { pageCount: next } = applyA4BlockPagination(prose, topPx, bottomPx, wrap);
-    pageCountRef.current = next;
-    setPageCount(next);
-    onPagesChange(computeCurrentPage(next), next);
+    isPaginatingRef.current = true;
+    try {
+      const { pageCount: next } = applyA4BlockPagination(prose, topPx, bottomPx, sheet);
+      pageCountRef.current = next;
+      setPageCount(next);
+      onPagesChange(computeCurrentPage(next), next);
+    } finally {
+      mutRef.current?.takeRecords();
+      isPaginatingRef.current = false;
+    }
   }, [topPx, bottomPx, computeCurrentPage, onPagesChange]);
 
   const schedulePagination = useCallback(() => {
+    if (isPaginatingRef.current) return;
     if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
     rafRef.current = window.requestAnimationFrame(() => {
       rafRef.current = null;
@@ -84,23 +95,50 @@ export function A4PageSurface({
     schedulePagination();
     if (!editor) return;
     const onTx = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-      if (transaction.docChanged) schedulePagination();
-      else onPagesChange(computeCurrentPage(pageCountRef.current), pageCountRef.current);
+      if (transaction.docChanged) {
+        schedulePagination();
+      } else {
+        onPagesChange(computeCurrentPage(pageCountRef.current), pageCountRef.current);
+      }
     };
+    const onUpdate = () => schedulePagination();
     editor.on("transaction", onTx);
+    editor.on("update", onUpdate);
     return () => {
       editor.off("transaction", onTx);
+      editor.off("update", onUpdate);
       if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
     };
   }, [editor, schedulePagination, computeCurrentPage, onPagesChange]);
 
   useEffect(() => {
     const wrap = editorWrapRef.current;
-    if (!wrap || typeof ResizeObserver === "undefined") return;
-    const obs = new ResizeObserver(() => schedulePagination());
-    obs.observe(wrap);
-    return () => obs.disconnect();
-  }, [schedulePagination, sheetFont]);
+    if (!wrap) return;
+    const obs = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => schedulePagination()) : null;
+    obs?.observe(wrap);
+    const prose = wrap.querySelector<HTMLElement>(".ProseMirror");
+    if (prose) obs?.observe(prose);
+
+    // Re-apply pagination whenever ProseMirror re-renders DOM nodes/styles (e.g. spellcheck or citations)
+    const mut = typeof MutationObserver !== "undefined"
+      ? new MutationObserver(() => {
+          if (!isPaginatingRef.current) schedulePagination();
+        })
+      : null;
+    mutRef.current = mut;
+    mut?.observe(wrap, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+
+    let active = true;
+    if (typeof document !== "undefined" && "fonts" in document && document.fonts?.ready) {
+      void document.fonts.ready.then(() => { if (active) schedulePagination(); });
+    }
+    return () => {
+      active = false;
+      obs?.disconnect();
+      mut?.disconnect();
+      mutRef.current = null;
+    };
+  }, [schedulePagination, sheetFont, sheetZoom]);
 
   const totalHeight = pageCount * A4_HEIGHT_PX + (pageCount - 1) * PAGE_GAP_PX;
   const alignClass =
@@ -117,6 +155,7 @@ export function A4PageSurface({
 
   return (
     <div
+      ref={sheetRef}
       data-testid="a4-sheet"
       className={`tiptap-a4 relative mx-auto transition-colors duration-[var(--duration-normal)] ${paperDark ? "paper-dark" : "paper-white"} ${ctrlHeld ? "ctrl-held" : ""}`}
       style={cssVars}
