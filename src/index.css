@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/harvey-tokens.css";
+@import "./styles/theme-palettes.css";
 @import "./styles/editor-a4.css";
 @import "./styles/animations.css";
 

@@ -98,13 +98,21 @@ describe("Client CRM & Settings", () => {
     );
   });
 
-  it("switches theme, reducedMotion, configures OpenAI, PracticeProvider, and saves lawyer requisites in SettingsView", async () => {
+  it("switches theme, palette/accent, reducedMotion, configures OpenAI, PracticeProvider, and saves lawyer requisites in Claude-style SettingsView", async () => {
     render(<SettingsView />);
     await waitFor(() => expect(mocks.getSettings).toHaveBeenCalled());
 
     fireEvent.click(screen.getByRole("button", { name: "Тёмная" }));
     expect(useThemeStore.getState().theme).toBe("dark");
     await waitFor(() => expect(mocks.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ theme: "dark" })));
+
+    fireEvent.click(screen.getByRole("button", { name: "Графит Claude" }));
+    expect(useThemeStore.getState().palette).toBe("claude");
+    expect(document.documentElement.getAttribute("data-palette")).toBe("claude");
+
+    fireEvent.click(screen.getByRole("button", { name: "Терракота" }));
+    expect(useThemeStore.getState().accent).toBe("terracotta");
+    expect(document.documentElement.getAttribute("data-accent")).toBe("terracotta");
 
     fireEvent.click(screen.getByRole("button", { name: "120%" }));
     expect(useThemeStore.getState().uiScale).toBe(1.2);
@@ -113,9 +121,11 @@ describe("Client CRM & Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Белый лист" }));
     expect(useThemeStore.getState().editorPaperDark).toBe(false);
 
-    fireEvent.click(screen.getByLabelText("Уменьшить анимации"));
+    fireEvent.click(screen.getByRole("switch", { name: "Уменьшить анимации" }));
     expect(useThemeStore.getState().reducedMotion).toBe(true);
 
+    // Switch to AI tab
+    fireEvent.click(screen.getByRole("button", { name: "ИИ и модели" }));
     fireEvent.change(screen.getByLabelText("Провайдер ИИ"), { target: { value: "openai" } });
     fireEvent.change(screen.getByLabelText("Base URL ИИ"), { target: { value: "https://llm.local/v1" } });
     fireEvent.change(screen.getByLabelText("API-ключ ИИ"), { target: { value: "sk-test-123" } });
@@ -123,10 +133,19 @@ describe("Client CRM & Settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Проверить соединение" }));
     expect(await screen.findByText("Соединение установлено")).toBeTruthy();
 
+    // Switch to Editor tab
+    fireEvent.click(screen.getByRole("button", { name: "Редактор документов" }));
+    expect(screen.getByLabelText("Шрифт документа по умолчанию")).toBeTruthy();
+
+    // Search filters directly to Legal DB tab
+    fireEvent.change(screen.getByLabelText("Поиск по настройкам"), { target: { value: "pravo" } });
     fireEvent.click(screen.getByRole("button", { name: "Внешний REST API" }));
     fireEvent.change(screen.getByLabelText("URL API практики"), { target: { value: "https://practice.local" } });
     fireEvent.change(screen.getByLabelText("Ключ доступа API практики"), { target: { value: "tok-99" } });
 
+    // Clear search and switch to Lawyer Profile tab
+    fireEvent.click(screen.getByRole("button", { name: "Очистить поиск" }));
+    fireEvent.click(screen.getByRole("button", { name: "Профиль юриста" }));
     fireEvent.change(screen.getByLabelText("ФИО юриста"), { target: { value: "Сидоров В.П." } });
     fireEvent.click(screen.getByRole("button", { name: "Сохранить реквизиты" }));
 

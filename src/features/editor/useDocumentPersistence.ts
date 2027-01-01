@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { ipc } from "@/lib/ipc";
+import { useEditorPrefsStore } from "@/store/useEditorPrefsStore";
 import type { CheckedCitation, ClientRecord, DocumentRecord, LawyerProfile } from "@/types/legal";
 import type { SaveStatus } from "@/features/editor/EditorTopBar";
 
@@ -95,7 +96,8 @@ export function useDocumentPersistence(
     dirtyRef.current = true;
     setSaveStatus("dirty");
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = window.setTimeout(() => { void flushSaveRef.current(); }, 1500);
+    const delay = useEditorPrefsStore.getState().autosaveDelayMs || 1500;
+    saveTimerRef.current = window.setTimeout(() => { void flushSaveRef.current(); }, delay);
   }, []);
 
   const scheduleCitationCheck = useCallback((text: string) => {

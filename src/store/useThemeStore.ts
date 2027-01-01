@@ -9,8 +9,33 @@ function hasTauriInternals(): boolean {
 const REDUCED_MOTION_KEY = "legal:reduced-motion";
 const UI_SCALE_KEY = "legal:ui-scale";
 const PAPER_DARK_KEY = "legal:editor-paper-dark";
+const PALETTE_KEY = "legal:ui-palette";
+const ACCENT_KEY = "legal:ui-accent";
+const UI_FONT_KEY = "legal:ui-font";
+const DENSITY_KEY = "legal:ui-density";
 export const DEFAULT_UI_SCALE = 1.1;
 export const UI_SCALE_PRESETS = [0.85, 0.95, 1.0, 1.1, 1.2, 1.3, 1.4] as const;
+
+export type UiPalette = "harvey" | "claude" | "slate" | "forest" | "obsidian";
+export type UiAccent = "monochrome" | "terracotta" | "cobalt" | "emerald" | "burgundy" | "amber";
+export type UiFontPreset = "sans" | "system" | "serif";
+export type UiDensity = "compact" | "default" | "comfortable";
+
+function readEnum<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key) as T | null;
+    return raw && allowed.includes(raw) ? raw : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function applyRootAttr(attr: string, value: string, defaultValue: string): void {
+  if (typeof document === "undefined") return;
+  if (value === defaultValue) document.documentElement.removeAttribute(attr);
+  else document.documentElement.setAttribute(attr, value);
+}
 
 function isThemeMode(value: string): value is ThemeMode {
   return value === "light" || value === "dark" || value === "system";
@@ -78,24 +103,45 @@ function persistScaleToDb(scale: number): void {
 
 export interface ThemeState {
   theme: ThemeMode;
+  palette: UiPalette;
+  accent: UiAccent;
+  uiFont: UiFontPreset;
+  density: UiDensity;
   reducedMotion: boolean;
   uiScale: number;
   editorPaperDark: boolean;
   setTheme: (theme: ThemeMode) => void;
+  setPalette: (palette: UiPalette) => void;
+  setAccent: (accent: UiAccent) => void;
+  setUiFont: (font: UiFontPreset) => void;
+  setDensity: (density: UiDensity) => void;
   setReducedMotion: (enabled: boolean) => void;
   setUiScale: (scale: number, persistDb?: boolean) => void;
   stepUiScale: (delta: number) => number;
   setEditorPaperDark: (dark: boolean) => void;
+  resetAppearance: () => void;
   hydrateFromSettings: (theme: string, reducedMotion: boolean, uiScale?: number, editorPaperDark?: boolean) => void;
 }
 
 const initReduced = readBool(REDUCED_MOTION_KEY, false);
 const initScale = readScale();
 const initPaperDark = readBool(PAPER_DARK_KEY, false);
+const initPalette = readEnum<UiPalette>(PALETTE_KEY, ["harvey", "claude", "slate", "forest", "obsidian"], "harvey");
+const initAccent = readEnum<UiAccent>(ACCENT_KEY, ["monochrome", "terracotta", "cobalt", "emerald", "burgundy", "amber"], "monochrome");
+const initUiFont = readEnum<UiFontPreset>(UI_FONT_KEY, ["sans", "system", "serif"], "sans");
+const initDensity = readEnum<UiDensity>(DENSITY_KEY, ["compact", "default", "comfortable"], "default");
 applyReducedMotion(initReduced);
+applyRootAttr("data-palette", initPalette, "harvey");
+applyRootAttr("data-accent", initAccent, "monochrome");
+applyRootAttr("data-ui-font", initUiFont, "sans");
+applyRootAttr("data-density", initDensity, "default");
 
 export const useThemeStore = create<ThemeState>((set, get) => ({
   theme: getStoredTheme(),
+  palette: initPalette,
+  accent: initAccent,
+  uiFont: initUiFont,
+  density: initDensity,
   reducedMotion: initReduced,
   uiScale: initScale,
   editorPaperDark: initPaperDark,
@@ -104,6 +150,30 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
     applyTheme(theme);
     syncNativeWindowTheme(theme);
     set({ theme });
+  },
+
+  setPalette: (palette) => {
+    applyRootAttr("data-palette", palette, "harvey");
+    writeStorage(PALETTE_KEY, palette);
+    set({ palette });
+  },
+
+  setAccent: (accent) => {
+    applyRootAttr("data-accent", accent, "monochrome");
+    writeStorage(ACCENT_KEY, accent);
+    set({ accent });
+  },
+
+  setUiFont: (uiFont) => {
+    applyRootAttr("data-ui-font", uiFont, "sans");
+    writeStorage(UI_FONT_KEY, uiFont);
+    set({ uiFont });
+  },
+
+  setDensity: (density) => {
+    applyRootAttr("data-density", density, "default");
+    writeStorage(DENSITY_KEY, density);
+    set({ density });
   },
 
   setReducedMotion: (enabled) => {
@@ -127,6 +197,18 @@ export const useThemeStore = create<ThemeState>((set, get) => ({
   setEditorPaperDark: (dark) => {
     writeStorage(PAPER_DARK_KEY, String(dark));
     set({ editorPaperDark: dark });
+  },
+
+  resetAppearance: () => {
+    applyRootAttr("data-palette", "harvey", "harvey");
+    applyRootAttr("data-accent", "monochrome", "monochrome");
+    applyRootAttr("data-ui-font", "sans", "sans");
+    applyRootAttr("data-density", "default", "default");
+    writeStorage(PALETTE_KEY, "harvey");
+    writeStorage(ACCENT_KEY, "monochrome");
+    writeStorage(UI_FONT_KEY, "sans");
+    writeStorage(DENSITY_KEY, "default");
+    set({ palette: "harvey", accent: "monochrome", uiFont: "sans", density: "default" });
   },
 
   hydrateFromSettings: (rawTheme, reducedMotion, uiScale, editorPaperDark) => {

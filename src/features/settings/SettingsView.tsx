@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Search, Xmark } from "iconoir-react";
 import { SettingsAiSection } from "@/features/settings/SettingsAiSection";
 import { SettingsAppearanceSection } from "@/features/settings/SettingsAppearanceSection";
+import { SettingsEditorSection } from "@/features/settings/SettingsEditorSection";
 import { SettingsLawyerSection } from "@/features/settings/SettingsLawyerSection";
 import { SettingsLegalDbSection } from "@/features/settings/SettingsLegalDbSection";
+import { SETTINGS_TABS, type SettingsTabId } from "@/features/settings/settingsTabs";
 import { ipc } from "@/lib/ipc";
 import type { ThemeMode } from "@/lib/theme";
 import { DEFAULT_UI_SCALE, useThemeStore } from "@/store/useThemeStore";
@@ -35,6 +38,8 @@ export function SettingsView() {
     theme, reducedMotion, uiScale, editorPaperDark,
     setTheme, setReducedMotion, setUiScale, setEditorPaperDark, hydrateFromSettings,
   } = useThemeStore();
+  const [activeTab, setActiveTab] = useState<SettingsTabId>("appearance");
+  const [searchQuery, setSearchQuery] = useState("");
   const [settings, setSettings] = useState<AppSettings>(INITIAL_SETTINGS);
   const settingsRef = useRef<AppSettings>(INITIAL_SETTINGS);
   const [codeCount, setCodeCount] = useState(12);
@@ -108,10 +113,22 @@ export function SettingsView() {
     void persist(next, false);
   }
 
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredTabs = useMemo(() => {
+    if (!normalizedQuery) return SETTINGS_TABS;
+    return SETTINGS_TABS.filter(
+      (t) => t.label.toLowerCase().includes(normalizedQuery) || t.keywords.includes(normalizedQuery),
+    );
+  }, [normalizedQuery]);
+
+  const displayedTab: SettingsTabId = filteredTabs.some((t) => t.id === activeTab)
+    ? activeTab
+    : (filteredTabs[0]?.id ?? activeTab);
+
   return (
-    <div className="mx-auto flex w-full max-w-[680px] flex-col gap-7 px-8 py-7">
-      <header className="flex items-baseline justify-between border-b border-[var(--border-hairline)] pb-4">
-        <h1 className="text-[28px] leading-[1.15] font-normal text-[var(--text-primary)]">Настройки</h1>
+    <div className="mx-auto flex h-full w-full max-w-[1060px] flex-col overflow-hidden bg-[var(--bg-canvas)]">
+      <header className="flex shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-6 py-3.5">
+        <h1 className="text-[20px] leading-[1.2] font-normal text-[var(--text-primary)]">Настройки</h1>
         {saveError ? (
           <span className="text-[12px] text-[var(--status-danger)]">{saveError}</span>
         ) : savedNotice ? (
@@ -119,38 +136,110 @@ export function SettingsView() {
         ) : null}
       </header>
 
-      <SettingsAppearanceSection
-        theme={theme}
-        uiScale={uiScale}
-        editorPaperDark={editorPaperDark}
-        reducedMotion={reducedMotion}
-        onThemeChange={handleThemeChange}
-        onUiScaleChange={handleUiScaleChange}
-        onPaperDarkChange={handlePaperDarkChange}
-        onReducedMotionChange={handleReducedMotionToggle}
-      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+        <nav
+          aria-label="Разделы настроек"
+          className="flex shrink-0 flex-col gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-3 md:w-[228px] md:border-r md:border-b-0"
+        >
+          <div className="relative flex items-center">
+            <Search width={14} height={14} strokeWidth={1.5} className="pointer-events-none absolute left-2.5 text-[var(--text-muted)]" />
+            <input
+              type="text"
+              aria-label="Поиск по настройкам"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Поиск"
+              className="h-8 w-full rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] pr-7 pl-8 text-[13px] font-normal text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--text-muted)] focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Очистить поиск"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-1.5 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-[4px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <Xmark width={12} height={12} strokeWidth={1.5} />
+              </button>
+            )}
+          </div>
 
-      <SettingsAiSection
-        ai={settings.ai}
-        saving={saving}
-        onChange={(ai) => updateSettings({ ...settingsRef.current, ai })}
-        onSave={(silent = false) => void persist(settingsRef.current, !silent)}
-      />
+          <div className="flex flex-row gap-1 overflow-x-auto md:flex-col md:overflow-visible">
+            {filteredTabs.map((tab, idx) => {
+              const prevGroup = idx > 0 ? filteredTabs[idx - 1].group : tab.group;
+              const showDivider = !normalizedQuery && idx > 0 && prevGroup !== tab.group;
+              const isActive = displayedTab === tab.id;
+              const Icon = tab.Icon;
+              return (
+                <div key={tab.id} className="shrink-0">
+                  {showDivider && <div className="my-1.5 hidden border-t border-[var(--border-hairline)]/65 md:block" />}
+                  <button
+                    type="button"
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={[
+                      "flex w-full cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 py-2 text-left text-[13px] whitespace-nowrap transition-colors duration-[var(--duration-fast)]",
+                      isActive
+                        ? "bg-[var(--bg-hover)] font-medium text-[var(--text-primary)]"
+                        : "font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]",
+                    ].join(" ")}
+                  >
+                    <Icon width={15} height={15} strokeWidth={1.5} className="shrink-0" />
+                    <span>{tab.label}</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </nav>
 
-      <SettingsLegalDbSection
-        codeCount={codeCount}
-        provider={settings.practice_provider}
-        saving={saving}
-        onChange={(practice_provider) => updateSettings({ ...settingsRef.current, practice_provider })}
-        onSave={() => void persist(settingsRef.current)}
-      />
-
-      <SettingsLawyerSection
-        lawyer={settings.lawyer}
-        saving={saving}
-        onChange={(lawyer) => updateSettings({ ...settingsRef.current, lawyer })}
-        onSave={() => void persist(settingsRef.current)}
-      />
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6 md:px-10">
+          <div className="mx-auto max-w-[660px]">
+            {filteredTabs.length === 0 ? (
+              <div className="py-12 text-center text-[13px] text-[var(--text-muted)]">
+                По запросу «{searchQuery}» настройки не найдены.
+              </div>
+            ) : displayedTab === "appearance" ? (
+              <SettingsAppearanceSection
+                theme={theme}
+                uiScale={uiScale}
+                editorPaperDark={editorPaperDark}
+                reducedMotion={reducedMotion}
+                onThemeChange={handleThemeChange}
+                onUiScaleChange={handleUiScaleChange}
+                onPaperDarkChange={handlePaperDarkChange}
+                onReducedMotionChange={handleReducedMotionToggle}
+              />
+            ) : displayedTab === "lawyer" ? (
+              <SettingsLawyerSection
+                lawyer={settings.lawyer}
+                saving={saving}
+                onChange={(lawyer) => updateSettings({ ...settingsRef.current, lawyer })}
+                onSave={() => void persist(settingsRef.current)}
+              />
+            ) : displayedTab === "ai" ? (
+              <SettingsAiSection
+                ai={settings.ai}
+                saving={saving}
+                onChange={(ai) => updateSettings({ ...settingsRef.current, ai })}
+                onSave={(silent = false) => void persist(settingsRef.current, !silent)}
+              />
+            ) : displayedTab === "editor" ? (
+              <SettingsEditorSection
+                editorPaperDark={editorPaperDark}
+                onPaperDarkChange={handlePaperDarkChange}
+              />
+            ) : (
+              <SettingsLegalDbSection
+                codeCount={codeCount}
+                provider={settings.practice_provider}
+                saving={saving}
+                onChange={(practice_provider) => updateSettings({ ...settingsRef.current, practice_provider })}
+                onSave={() => void persist(settingsRef.current)}
+              />
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

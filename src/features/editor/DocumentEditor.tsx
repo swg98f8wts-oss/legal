@@ -38,6 +38,7 @@ import { useEditorMetrics } from "@/features/editor/useEditorMetrics";
 import { VersionHistoryModal } from "@/features/editor/VersionHistoryModal";
 import { ipc } from "@/lib/ipc";
 import { useAppStore } from "@/store/useAppStore";
+import { MARGIN_PRESET_MAP, useEditorPrefsStore } from "@/store/useEditorPrefsStore";
 import { useThemeStore } from "@/store/useThemeStore";
 import { toast } from "@/store/useToastStore";
 import type { PenaltyResult } from "@/types/legal";
@@ -47,16 +48,17 @@ const STATUS_LABELS: Record<SaveStatus, string> = { saved: "Сохранено",
 export function DocumentEditor() {
   const { activeDocId, setRoute, openLawPeek, setEditorInsertText, refreshRecents } = useAppStore();
   const editorPaperDark = useThemeStore((s) => s.editorPaperDark);
+  const editorPrefs = useEditorPrefsStore.getState();
   const [role, setRole] = useState<PartyRole>("Истец");
-  const [sheetFont, setSheetFont] = useState("Times New Roman");
+  const [sheetFont, setSheetFont] = useState(() => editorPrefs.defaultDocFont);
   const [sheetZoom, setSheetZoom] = useState(1);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageCount, setPageCount] = useState(1);
-  const [margins, setMargins] = useState<PageMargins>(DEFAULT_MARGINS);
+  const [margins, setMargins] = useState<PageMargins>(() => MARGIN_PRESET_MAP[editorPrefs.defaultMarginPreset] ?? DEFAULT_MARGINS);
   const [headerFooter, setHeaderFooter] = useState<HeaderFooterConfig>(DEFAULT_HEADER_FOOTER);
   const [hfZone, setHfZone] = useState<"header" | "footer" | null>(null);
   const [modal, setModal] = useState<"paragraph" | "margins" | "datetime" | "versions" | null>(null);
-  const [spellEnabled, setSpellEnabled] = useState(true);
+  const [spellEnabled, setSpellEnabled] = useState(() => editorPrefs.defaultSpellcheck);
   const [spellHit, setSpellHit] = useState<SpellTypoHit | null>(null);
   const [calcOpen, setCalcOpen] = useState(false);
   const [docAiOpen, setDocAiOpen] = useState(false);

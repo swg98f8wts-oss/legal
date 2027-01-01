@@ -1,0 +1,129 @@
+/* Optional Surface Palettes, Accent Colors & UI Typography — Default remains Harvey.ai Monochrome */
+
+:root {
+  --accent-toggle: var(--btn-primary-bg);
+}
+
+/* ── Palette: Claude Warm Graphite ───────────────────────────────────── */
+:root[data-palette="claude"],
+:root[data-palette="claude"][data-theme="light"] {
+  --bg-canvas: #F5F4EF;
+  --bg-surface: #ECEAE3;
+  --bg-elevated: #FAF9F6;
+  --bg-hover: #E3E0D6;
+  --border-hairline: #D4D0C5;
+  --highlight-clause: #E8E3D5;
+}
+:root[data-palette="claude"][data-theme="dark"] {
+  --bg-canvas: #1B1A18;
+  --bg-surface: #23221F;
+  --bg-elevated: #2A2925;
+  --bg-hover: #33322D;
+  --border-hairline: #3B3934;
+  --highlight-clause: #34302A;
+}
+
+/* ── Palette: Legal Slate (Cool Editorial) ───────────────────────────── */
+:root[data-palette="slate"],
+:root[data-palette="slate"][data-theme="light"] {
+  --bg-canvas: #F8FAFC;
+  --bg-surface: #EEF2F6;
+  --bg-elevated: #FFFFFF;
+  --bg-hover: #E2E8F0;
+  --border-hairline: #CBD5E1;
+  --highlight-clause: #E2E8F0;
+}
+:root[data-palette="slate"][data-theme="dark"] {
+  --bg-canvas: #0E1319;
+  --bg-surface: #151C25;
+  --bg-elevated: #1C2531;
+  --bg-hover: #243040;
+  --border-hairline: #2C394B;
+  --highlight-clause: #223044;
+}
+
+/* ── Palette: Forest Cabinet (Sage Parchment) ────────────────────────── */
+:root[data-palette="forest"],
+:root[data-palette="forest"][data-theme="light"] {
+  --bg-canvas: #F6F8F6;
+  --bg-surface: #ECF1ED;
+  --bg-elevated: #FCFDFC;
+  --bg-hover: #E1EAE3;
+  --border-hairline: #C7D4CA;
+  --highlight-clause: #DFEAE2;
+}
+:root[data-palette="forest"][data-theme="dark"] {
+  --bg-canvas: #101613;
+  --bg-surface: #161F1B;
+  --bg-elevated: #1E2924;
+  --bg-hover: #26342D;
+  --border-hairline: #2F4037;
+  --highlight-clause: #23332B;
+}
+
+/* ── Palette: Obsidian High-Contrast ─────────────────────────────────── */
+:root[data-palette="obsidian"],
+:root[data-palette="obsidian"][data-theme="light"] {
+  --bg-canvas: #FFFFFF;
+  --bg-surface: #F4F4F5;
+  --bg-elevated: #FFFFFF;
+  --bg-hover: #E4E4E7;
+  --border-hairline: #D4D4D8;
+  --highlight-clause: #E4E4E7;
+}
+:root[data-palette="obsidian"][data-theme="dark"] {
+  --bg-canvas: #09090B;
+  --bg-surface: #121215;
+  --bg-elevated: #1A1A1F;
+  --bg-hover: #24242B;
+  --border-hairline: #2E2E36;
+  --highlight-clause: #27272A;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-palette="claude"][data-theme="system"] {
+    --bg-canvas: #1B1A18; --bg-surface: #23221F; --bg-elevated: #2A2925;
+    --bg-hover: #33322D; --border-hairline: #3B3934; --highlight-clause: #34302A;
+  }
+  :root[data-palette="slate"][data-theme="system"] {
+    --bg-canvas: #0E1319; --bg-surface: #151C25; --bg-elevated: #1C2531;
+    --bg-hover: #243040; --border-hairline: #2C394B; --highlight-clause: #223044;
+  }
+  :root[data-palette="forest"][data-theme="system"] {
+    --bg-canvas: #101613; --bg-surface: #161F1B; --bg-elevated: #1E2924;
+    --bg-hover: #26342D; --border-hairline: #2F4037; --highlight-clause: #23332B;
+  }
+  :root[data-palette="obsidian"][data-theme="system"] {
+    --bg-canvas: #09090B; --bg-surface: #121215; --bg-elevated: #1A1A1F;
+    --bg-hover: #24242B; --border-hairline: #2E2E36; --highlight-clause: #27272A;
+  }
+}
+
+/* ── Accent Color Overrides (buttons & switches) ─────────────────────── */
+:root[data-accent="terracotta"] { --btn-primary-bg: #C45D3E; --btn-primary-fg: #FAFAF9; --accent-toggle: #C45D3E; }
+:root[data-accent="cobalt"] { --btn-primary-bg: #2563EB; --btn-primary-fg: #FFFFFF; --accent-toggle: #2563EB; }
+:root[data-accent="emerald"] { --btn-primary-bg: #0F766E; --btn-primary-fg: #FFFFFF; --accent-toggle: #0F766E; }
+:root[data-accent="burgundy"] { --btn-primary-bg: #9F1239; --btn-primary-fg: #FFFFFF; --accent-toggle: #9F1239; }
+:root[data-accent="amber"] { --btn-primary-bg: #B45309; --btn-primary-fg: #FFFFFF; --accent-toggle: #B45309; }
+
+:root[data-accent="terracotta"][data-theme="dark"] { --btn-primary-bg: #D97757; --btn-primary-fg: #0F0E0D; --accent-toggle: #D97757; }
+:root[data-accent="cobalt"][data-theme="dark"] { --btn-primary-bg: #3B82F6; --btn-primary-fg: #FFFFFF; --accent-toggle: #3B82F6; }
+:root[data-accent="emerald"][data-theme="dark"] { --btn-primary-bg: #14B8A6; --btn-primary-fg: #0B1412; --accent-toggle: #14B8A6; }
+:root[data-accent="burgundy"][data-theme="dark"] { --btn-primary-bg: #E11D48; --btn-primary-fg: #FFFFFF; --accent-toggle: #E11D48; }
+:root[data-accent="amber"][data-theme="dark"] { --btn-primary-bg: #D97706; --btn-primary-fg: #0F0E0D; --accent-toggle: #D97706; }
+
+/* ── UI Font Family Presets ──────────────────────────────────────────── */
+:root[data-ui-font="system"] {
+  --font-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+:root[data-ui-font="serif"] {
+  --font-sans: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
+}
+
+/* ── UI Density Presets ──────────────────────────────────────────────── */
+:root[data-density="compact"] {
+  font-size: 15px;
+}
+:root[data-density="comfortable"] {
+  font-size: 16.5px;
+}

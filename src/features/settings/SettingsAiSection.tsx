@@ -64,8 +64,11 @@ export function SettingsAiSection({ ai, saving, onChange, onSave }: SettingsAiSe
   }
 
   return (
-    <section className="flex flex-col gap-4 border-b border-[var(--border-hairline)] pb-7">
-      <h2 className="text-[18px] font-normal text-[var(--text-primary)]">ИИ-провайдер</h2>
+    <section className="flex flex-col gap-4 pb-4">
+      <div>
+        <h2 className="text-[16px] font-medium text-[var(--text-primary)]">ИИ-провайдер</h2>
+        <p className="mt-0.5 text-[12px] text-[var(--text-muted)]">Ключи и модели сохраняются отдельно для каждого провайдера</p>
+      </div>
 
       <label className="flex flex-col gap-1 text-[12px] text-[var(--text-muted)]">
         <span>Провайдер ИИ</span>

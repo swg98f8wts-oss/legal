@@ -1,9 +1,18 @@
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { Atom, Journal, Page, PageEdit, Search } from "iconoir-react";
+import { ipc } from "@/lib/ipc";
+import { useEditorPrefsStore } from "@/store/useEditorPrefsStore";
 
 interface ChatEmptyStateProps {
   composer: ReactNode;
   onSelectPrompt: (prompt: string, deep?: boolean) => void;
+}
+
+function extractFirstName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "";
+  if (parts.length === 1) return parts[0];
+  return parts[1];
 }
 
 const STARTER_CHIPS: Array<{
@@ -23,13 +32,30 @@ export function ChatEmptyState({
   composer,
   onSelectPrompt,
 }: ChatEmptyStateProps) {
+  const greetByName = useEditorPrefsStore((s) => s.greetByName);
+  const [firstName, setFirstName] = useState("");
+
+  useEffect(() => {
+    if (!greetByName || typeof ipc.getSettings !== "function") {
+      setFirstName("");
+      return;
+    }
+    let active = true;
+    void ipc.getSettings()
+      .then((s) => { if (active) setFirstName(extractFirstName(s.lawyer?.full_name || "")); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [greetByName]);
+
+  const heading = greetByName && firstName ? `Чем помочь, ${firstName}?` : "Чем помочь?";
+
   return (
     <section className="mx-auto flex h-full w-full max-w-[760px] flex-col items-center justify-center px-6 py-10">
       <h1
         className="mb-7 text-center text-[36px] leading-[1.15] font-normal tracking-[-0.012em] text-[var(--text-primary)]"
         style={{ fontFamily: "var(--font-display)" }}
       >
-        Чем помочь?
+        {heading}
       </h1>
 
       <div className="w-full">{composer}</div>
